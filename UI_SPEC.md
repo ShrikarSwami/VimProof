@@ -1,5 +1,7 @@
 # VimProof UI spec
 
+> **Correction, Dec 14, 2026:** the palette and type below came from a first look and were partly wrong. `#18181b` / `#fafafa` are the Base44 builder's demo banner, not Valon Marqs. The real system is navy `#011C3A` background, petal `#E5D3C7` accent, Bebas Neue / Anton / EB Garamond, square corners. **`DESIGN_LANGUAGE.md` and `design-tokens.json` win over this file.**
+
 Sources checked Dec 13, 2026: valonmarqs.com, @valonmarqs Instagram (232 followers, 7 posts, story highlight with proof-style images Oct-Dec 2026).
 
 ## Brand read

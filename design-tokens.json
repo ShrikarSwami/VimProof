@@ -1,0 +1,112 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "$description": "Valon Marqs design tokens. Matches DESIGN_LANGUAGE.md. Checked 2026-12-14. 'source' says where each value came from: observed = live site CSS/bundle, sampled = pixel-sampled from proof card JPEGs (approximate), inferred = our product extension.",
+  "meta": {
+    "checked": "2026-12-14",
+    "site": "https://valonmarqs.com",
+    "cssFile": "/assets/index-BgljcE8O.css"
+  },
+  "color": {
+    "brand": {
+      "prussian": { "$value": "#011C3A", "source": "observed", "role": "page background (site --vm-prussian / --vm-black / --background)" },
+      "petal": { "$value": "#E5D3C7", "source": "observed", "role": "single accent: eyebrows, highlight words, CTAs, borders, wordmark (site --vm-petal / --vm-gold)" },
+      "petalDeep": { "$value": "#C4B2A0", "source": "observed", "role": "CTA pending / pressed" },
+      "white": { "$value": "#FFFFFF", "source": "observed", "role": "headlines and body text (site --vm-off-white / --foreground)" },
+      "black": { "$value": "#000000", "source": "observed", "role": "image frames, deep shadow" }
+    },
+    "alpha": {
+      "petalHairline": { "$value": "rgba(229, 211, 199, 0.18)", "source": "observed", "role": "header bottom border" },
+      "petalDivider": { "$value": "rgba(229, 211, 199, 0.20)", "source": "observed", "role": "list dividers" },
+      "petalCardBorder": { "$value": "rgba(229, 211, 199, 0.22)", "source": "observed", "role": "card border" },
+      "petalFrame": { "$value": "rgba(229, 211, 199, 0.35)", "source": "observed", "role": "proof image frame border" },
+      "petalTag": { "$value": "rgba(229, 211, 199, 0.40)", "source": "observed", "role": "status tag border" },
+      "cardFill": { "$value": "rgba(0, 0, 0, 0.22)", "source": "observed", "role": "card fill on navy" },
+      "headerFill": { "$value": "rgba(1, 28, 58, 0.82)", "source": "observed", "role": "fixed header, with 8px backdrop blur" },
+      "photoWash": { "$value": "rgba(1, 28, 58, 0.70)", "source": "observed", "role": "navy overlay on every background photo" }
+    },
+    "proof": {
+      "cardBlack": { "$value": "#171411", "source": "sampled", "role": "proof card background (warm near-black)" },
+      "cream": { "$value": "#F5F2EA", "source": "sampled", "role": "proof card headline, name, body" },
+      "accentRed": { "$value": "#E0544C", "source": "sampled", "role": "amount / eyebrow / rules / pill border" },
+      "accentBlue": { "$value": "#3A6BD4", "source": "sampled", "role": "amount / eyebrow / rules / pill border" },
+      "accentGreen": { "$value": "#1A6B3A", "source": "sampled", "role": "amount / eyebrow / rules / pill border" },
+      "accentWhite": { "$value": "#EDEBE0", "source": "sampled", "role": "monochrome variant" }
+    },
+    "forbidden": {
+      "$description": "Do not use. #18181b/#fafafa are Base44 builder chrome, not brand.",
+      "values": ["#18181b", "#fafafa", "#0a0a0b"]
+    }
+  },
+  "font": {
+    "family": {
+      "heading": { "$value": "\"Bebas Neue\", \"Arial Narrow\", Impact, sans-serif", "source": "observed", "googleFont": "Bebas Neue" },
+      "impact": { "$value": "\"Anton\", \"Arial Narrow\", Impact, sans-serif", "source": "observed", "googleFont": "Anton" },
+      "body": { "$value": "\"EB Garamond\", Garamond, Georgia, serif", "source": "observed", "googleFont": "EB Garamond" },
+      "display": { "$value": "\"EB Garamond\", Garamond, Georgia, serif", "source": "observed", "note": "used italic" },
+      "mono": { "$value": "\"Courier New\", Courier, monospace", "source": "observed" }
+    },
+    "weight": { "regular": 400, "medium": 500, "semibold": 600, "bold": 700 },
+    "tracking": {
+      "impact": { "$value": "0.01em", "source": "observed" },
+      "heading": { "$value": "0.04em", "source": "observed" },
+      "hero": { "$value": "0.03em", "source": "observed" },
+      "micro": { "$value": "0.08em", "source": "observed" },
+      "ctaXs": { "$value": "0.16em", "source": "observed" },
+      "ctaSm": { "$value": "0.2em", "source": "observed" },
+      "ctaMd": { "$value": "0.24em", "source": "observed" },
+      "eyebrowHero": { "$value": "0.6em", "source": "observed" },
+      "eyebrowSection": { "$value": "8px", "source": "observed" }
+    },
+    "size": {
+      "hero": { "$value": "clamp(42px, 9.5vw, 128px)", "lineHeight": 0.98, "source": "observed" },
+      "impactNumber": { "$value": "clamp(48px, 8vw, 88px)", "lineHeight": 1, "source": "observed" },
+      "sectionHeading": { "$value": "clamp(28px, 6vw, 44px)", "lineHeight": 1, "source": "observed" },
+      "cardHeading": { "$value": "30px", "source": "observed" },
+      "body": { "$value": "18px", "lineHeight": 1.7, "source": "observed" },
+      "bodyLarge": { "$value": "19px", "lineHeight": 1.8, "source": "observed" },
+      "eyebrowSection": { "$value": "17px", "source": "observed" },
+      "eyebrowHero": { "$value": "11px", "mobile": "9px", "source": "observed" },
+      "micro": { "$value": "11px", "source": "observed" }
+    }
+  },
+  "radius": {
+    "none": { "$value": "0px", "source": "observed", "note": "site --radius: 0rem. Square everywhere." },
+    "proofPill": { "$value": "999px", "source": "sampled", "note": "only rounded element: 'Pay to the order of' name pill on proof cards" }
+  },
+  "border": {
+    "hairline": { "$value": "1px", "source": "observed" },
+    "cornerBracket": { "$value": "2px", "length": "16px", "source": "observed" }
+  },
+  "space": {
+    "scale": { "$value": [4, 8, 12, 16, 24, 32, 48, 64, 96], "source": "inferred", "note": "Tailwind 4px base, the steps the site uses" },
+    "sectionY": { "$value": "64px", "md": "96px", "source": "observed" },
+    "sectionX": { "$value": "16px", "sm": "24px", "md": "48px", "lg": "64px", "source": "observed" },
+    "cardPadding": { "$value": "48px 32px", "source": "observed" },
+    "maxWidth": { "$value": "1100px", "narrow": "900px", "source": "observed" },
+    "headerHeight": { "$value": "64px", "source": "observed" },
+    "tapTarget": { "$value": "64px", "source": "inferred", "note": "VimProof/quiz one-handed minimum" }
+  },
+  "motion": {
+    "ease": { "$value": "cubic-bezier(0.22, 0.61, 0.36, 1)", "source": "observed" },
+    "reveal": { "$value": "900ms", "distance": "32px", "stagger": "120ms", "source": "observed" },
+    "eyebrowPulse": { "$value": "3s ease-in-out infinite", "source": "observed" },
+    "ctaHead": { "$value": "350ms", "shift": "6px", "source": "observed" }
+  },
+  "image": {
+    "photoFilter": { "$value": "grayscale(1) brightness(.55) contrast(1.05)", "source": "observed" },
+    "proofAspect": { "$value": "9 / 16", "source": "observed" }
+  },
+  "asset": {
+    "wordmarkPetal": { "$value": "/brand/wordmark-petal.png", "origin": "https://media.base44.com/images/public/6a29da947816b049837e1a5e/610303f25_valon-marqs-wordmark-PETAL-transparent.png" },
+    "spearWhite": { "$value": "/brand/spear-white.png", "origin": "https://media.base44.com/images/public/6a29da947816b049837e1a5e/567e8d215_logo.png" },
+    "favicon": { "$value": "/brand/favicon-64.png", "origin": "https://media.base44.com/images/public/6a29da947816b049837e1a5e/b1f1d99e7_vm-favicon-64.png" },
+    "spearCtaPolygon": { "$value": "101.5,26.5 19,53 0,38 18,32.5 18,29.5 0,31.5 0,21.5 18,23.5 18,20.5 0,15 19,0", "viewBox": "0 0 101.5 53", "source": "observed" }
+  },
+  "copy": {
+    "signoff": "Earn your seat.",
+    "eyebrow": "Built for what's next.",
+    "proofDisclaimer": ["Not projected. Not revenue.", "Just what hit the account after one week of work."],
+    "handle": "@valonmarqs",
+    "legal": "© VALON MARQS LLC · MMXXVI"
+  }
+}

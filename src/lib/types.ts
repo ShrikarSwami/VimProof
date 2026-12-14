@@ -2,48 +2,35 @@
 
 export type Word = { w: string; s: number; e: number }; // word, start sec, end sec (segment-relative)
 
-export type SegmentRole = "clip" | "followup" | "hook" | "upload";
+// intro = "Hey, I'm X, I've been at Valon Marqs for Y". answer = one of the 5 questions. upload = demo fallback.
+export type SegmentRole = "intro" | "answer" | "upload";
 
 export type TranscriptSource = "whisper" | "browser" | "manual" | "none";
 
 export type SegmentRecord = {
   role: SegmentRole;
-  index: number; // clip 1-4, followup 1-2, hook 0
-  prompt: string; // the cue / follow-up / hook line shown on screen
+  index: number; // 0 = intro, 1-5 = answer order
+  questionId: string | null;
+  prompt: string; // what was on screen
   durationSec: number;
   transcript: string;
   words: Word[];
   source: TranscriptSource;
-  inStory: boolean;
-};
-
-export type RefScore = {
-  scores: Record<"moment" | "words" | "turn" | "play" | "hook" | "length" | "clean", number>;
-  total: number;
-  blame: string;
-  evidence: string;
-  roast: string;
-  fix: string;
-  best_line: string;
-  play: string;
-  hedged_quotes: string[];
-  trim_before_posting: string[];
 };
 
 export type Submission = {
   id: string;
   createdAt: string;
   name: string;
-  amountCents: number;
+  amountCents: number; // demo: typed by the rep. Later: pulled from real payout data.
   timeframe: string;
-  questionId: string;
-  question: string;
+  statsSource: "typed" | "verified";
+  questionIds: string[]; // the 5 this rep got, in order
   segments: SegmentRecord[];
-  transcript: string; // full answer, segments joined in recorded order
+  transcript: string; // all segments joined in order
   answerSec: number; // total recorded length
-  storySec: number; // length of the rendered story clip
+  videoSec: number; // length of the rendered full cut
   transcriptSource: TranscriptSource;
-  ref: RefScore | null;
   video: { mimeType: string; bytes: number; width: number; height: number } | null;
   device: string;
 };
@@ -62,7 +49,7 @@ export type Roadmap = {
   diagnosis: string; // the one thing, specific to their bottleneck
   steps: RoadmapStep[];
   cta: { label: string; message: string };
-  generatedBy: "rules" | "llm";
+  generatedBy: "rules";
 };
 
 export type Lead = {

@@ -1,8 +1,8 @@
 import { isAdmin } from "@/lib/auth";
-import { leadRows, playbookJsonl, submissionRows, toCsv } from "@/lib/exporters";
+import { answerRows, leadRows, playbookJsonl, submissionRows, toCsv } from "@/lib/exporters";
 import { getStore } from "@/lib/store";
 
-// /api/admin/export?kind=submissions|leads|playbook&format=csv|json
+// /api/admin/export?kind=submissions|leads|playbook&format=csv|json  (playbook: JSONL by default, format=csv for one row per answer)
 export async function GET(req: Request) {
   if (!isAdmin(req)) return Response.json({ error: "unauthorized" }, { status: 401 });
   const url = new URL(req.url);
@@ -34,7 +34,9 @@ export async function GET(req: Request) {
   }
   if (kind === "playbook") {
     const subs = await store.listSubmissions();
-    return file(playbookJsonl(subs), "application/x-ndjson", `vimproof-playbook-${day}.jsonl`);
+    return format === "csv" && url.searchParams.has("format")
+      ? file(toCsv(answerRows(subs)), "text/csv", `vimproof-playbook-${day}.csv`)
+      : file(playbookJsonl(subs), "application/x-ndjson", `vimproof-playbook-${day}.jsonl`);
   }
   return Response.json({ error: "kind must be submissions, leads or playbook" }, { status: 400 });
 }

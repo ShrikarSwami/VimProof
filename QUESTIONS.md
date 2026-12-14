@@ -142,3 +142,30 @@ Don't oversell this. The reps were simulated, lengths are estimated from word co
 - **No win required.** "Biggest" and "still bought" made reps without a trophy go blank.
 - **"You said, they said."** That's where the reusable lines came from.
 - **Where it went wrong and what a new guy would miss.** Borrowed from how researchers [pull know-how out of experts](https://files.eric.ed.gov/fulltext/ED334223.pdf).
+
+## Update, Dec 14, 2026: 5 questions per rep, one clip each
+
+The flow changed. Each rep now records **6 clips**: an intro ("Hey, I'm Shrikar Swami. I've been at Valon Marqs for 2 days.") and then **one clip per question, 5 questions**. The ref and the 4-clip structure are gone, so there's no Anthropic key.
+
+- Each tested question keeps one cue and one nudge from its table above. The nudge shows once if the answer runs under 8 seconds.
+- Each rep gets **2 tested + 3 new** questions, with a tested one first, picked by a seed from their name. Different reps get different sets. The same rep gets the same set on reload, and questions they already answered go to the back.
+- 16 new questions were added in the same style (`src/lib/questions.ts`). **They are untested.** Run them with real reps, check the timer, and cut the ones that go blank.
+
+| New question | Cue |
+|---|---|
+| Tell me about the last door you almost didn't knock. | What made you knock it anyway? |
+| Tell me about a time a customer tested you. | What did they say? Use their words. |
+| Tell me about the moment a no turned into a yes. | What changed it? You said, they said. |
+| Tell me about someone who said they already had a guy. | What did you say next? |
+| Tell me about a price objection that almost got you. | What did they say about the price? Their words. |
+| Tell me about a time you got hung up on or shut down, then got another shot. | What did you do right after? |
+| Tell me about your first real conversation here. | Who was it, and what did they say? |
+| Tell me about a time a teammate saved your deal. | What did they say or do that you didn't? |
+| Tell me about the time you tried one more when you were done for the day. | What made you try one more? |
+| Tell me about a customer who changed your pitch. | What did they say that made you change it? |
+| Tell me about the toughest owner you sat down with. | What did they push back on? Use their words. |
+| Tell me about a time you asked for the money and it got quiet. | What did you say, and who talked first? |
+| Tell me about a talk you replayed in your head that night. | Which moment? What did they say? |
+| Tell me about someone who said no but sent you somebody. | How did that happen? You said, they said. |
+| Tell me about a time you had to slow down to keep a deal alive. | What did you notice, and what did you do? |
+| Tell me about a deal where the spouse or partner walked in. | What did they say when they came in? |

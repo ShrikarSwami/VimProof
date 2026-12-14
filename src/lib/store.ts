@@ -106,14 +106,30 @@ class SupabaseStore implements Store {
       name: s.name,
       amount_cents: s.amountCents,
       timeframe: s.timeframe,
-      question_id: s.questionId,
-      question: s.question,
+      question_ids: s.questionIds,
       transcript: s.transcript,
       answer_sec: s.answerSec,
-      ref_total: s.ref?.total ?? null,
       data: s,
     });
     if (error) throw new Error(`supabase submissions: ${error.message}`);
+    // Playbook rows: one per answer, queryable by question in the Supabase UI.
+    const rows = s.segments.map((g, i) => ({
+      id: `${s.id}_${i}`,
+      submission_id: s.id,
+      created_at: s.createdAt,
+      rep: s.name,
+      role: g.role,
+      position: g.index,
+      question_id: g.questionId,
+      prompt: g.prompt,
+      transcript: g.transcript,
+      seconds: g.durationSec,
+      transcript_source: g.source,
+    }));
+    if (rows.length) {
+      const res = await this.db.from("answers").upsert(rows);
+      if (res.error) throw new Error(`supabase answers: ${res.error.message}`);
+    }
   }
   async listSubmissions() {
     const { data, error } = await this.db

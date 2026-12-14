@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/format";
 import { QUIZ } from "@/lib/quiz";
 import type { Lead, Submission } from "@/lib/types";
 
-type Status = { store: string; whisper: boolean; llm: boolean };
+type Status = { store: string; whisper: boolean };
 type Data = { submissions: Submission[]; leads: Lead[]; status: Status };
 type View = "loading" | "login" | "locked" | "ready" | "error";
 
@@ -85,7 +85,7 @@ export default function AdminApp() {
 
   if (!data) return null;
   const f = filter.trim().toLowerCase();
-  const subs = data.submissions.filter((s) => !f || JSON.stringify([s.name, s.question, s.transcript]).toLowerCase().includes(f));
+  const subs = data.submissions.filter((s) => !f || JSON.stringify([s.name, s.questionIds, s.transcript]).toLowerCase().includes(f));
   const leads = data.leads.filter((l) => !f || JSON.stringify([l.contact, l.audience, l.roadmap?.stage]).toLowerCase().includes(f));
   const complete = data.leads.filter((l) => l.status === "complete").length;
 
@@ -101,7 +101,6 @@ export default function AdminApp() {
       <div className="mt-6 flex flex-wrap gap-2">
         <Pill ok={data.status.store === "supabase"} label={`DB: ${data.status.store}`} />
         <Pill ok={data.status.whisper} label={`Whisper ${data.status.whisper ? "on" : "off"}`} />
-        <Pill ok={data.status.llm} label={`Claude ${data.status.llm ? "on" : "off"}`} />
       </div>
       {data.status.store === "file-ephemeral" && (
         <p className="mt-3 border border-proof-red/50 bg-proof-red/10 p-3 text-[16px]">
@@ -130,6 +129,7 @@ export default function AdminApp() {
           <>
             <Export href="/api/admin/export?kind=submissions&format=csv">CSV</Export>
             <Export href="/api/admin/export?kind=submissions&format=json">JSON</Export>
+            <Export href="/api/admin/export?kind=playbook&format=csv">Playbook CSV</Export>
             <Export href="/api/admin/export?kind=playbook">Playbook JSONL</Export>
           </>
         ) : (
@@ -153,43 +153,17 @@ export default function AdminApp() {
                 <span className="micro text-white/50">{s.timeframe}</span>
                 <span className="micro ml-auto text-white/50">
                   {when(s.createdAt)} · {Math.round(s.answerSec)}s · {s.transcriptSource}
-                  {s.ref ? ` · ref ${s.ref.total}/14` : ""}
                 </span>
               </summary>
               <div className="border-t border-petal/15 p-4 text-[16px]">
-                <p className="italic-sub text-white/70">{s.question}</p>
-                {s.ref && (
-                  <div className="mt-3 grid gap-1 text-white/80">
-                    <p>
-                      <b className="text-petal">Roast:</b> {s.ref.roast}
-                    </p>
-                    <p>
-                      <b className="text-petal">Fix:</b> {s.ref.fix}
-                    </p>
-                    {s.ref.best_line && (
-                      <p>
-                        <b className="text-petal">Best line:</b> {s.ref.best_line}
-                      </p>
-                    )}
-                    {s.ref.play && (
-                      <p>
-                        <b className="text-petal">Play:</b> {s.ref.play}
-                      </p>
-                    )}
-                    <p className="micro text-white/50">
-                      {Object.entries(s.ref.scores)
-                        .map(([k, v]) => `${k} ${v}`)
-                        .join(" · ")}{" "}
-                      · blame {s.ref.blame}
-                    </p>
-                  </div>
-                )}
+                <p className="micro text-white/50">
+                  {s.segments.length} clips · {s.statsSource === "typed" ? "stats typed by rep (demo)" : "stats verified"}
+                </p>
                 <div className="mt-4 flex flex-col gap-3">
                   {s.segments.map((g, i) => (
                     <div key={i}>
                       <p className="micro text-white/50">
-                        {g.role} {g.role === "hook" ? "" : g.index} · {Math.round(g.durationSec)}s · {g.source}
-                        {g.inStory ? " · in story" : ""} — {g.prompt}
+                        {g.role === "intro" ? "Intro" : g.role === "upload" ? "Upload" : `Q${g.index}`} · {Math.round(g.durationSec)}s · {g.source} — {g.prompt}
                       </p>
                       <p className="mt-1 whitespace-pre-wrap text-white/85">{g.transcript || <span className="text-white/35">(no transcript)</span>}</p>
                     </div>

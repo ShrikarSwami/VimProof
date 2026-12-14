@@ -1,10 +1,7 @@
-import { refineRoadmap } from "@/lib/ai";
 import { cleanHandle, cleanName, cleanPhone, isEmail } from "@/lib/format";
-import { QUIZ, sanitizeAnswers } from "@/lib/quiz";
+import { sanitizeAnswers } from "@/lib/quiz";
 import { rulesRoadmap } from "@/lib/roadmap";
 import { getStore } from "@/lib/store";
-
-export const maxDuration = 60;
 
 // Contact in, roadmap out. The contact is the lead, so it's saved before the roadmap is generated.
 export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/roadmap">) {
@@ -30,13 +27,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/road
   lead.updatedAt = new Date().toISOString();
   await store.upsertLead(lead);
 
-  const draft = rulesRoadmap(lead.audience, lead.answers);
-  let roadmap = draft;
-  try {
-    roadmap = (await refineRoadmap(lead.audience, QUIZ[lead.audience], lead.answers, draft)) ?? draft;
-  } catch (e) {
-    console.error("llm roadmap failed, using rules", e);
-  }
+  const roadmap = rulesRoadmap(lead.audience, lead.answers);
 
   lead.roadmap = roadmap;
   lead.status = "complete";

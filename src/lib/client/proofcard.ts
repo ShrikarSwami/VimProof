@@ -324,3 +324,117 @@ export async function proofCardPng(d: CardData, accent: Accent): Promise<Blob> {
   drawProofCard(c.getContext("2d")!, d, accent, fonts, assets);
   return await new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("png failed"))), "image/png"));
 }
+
+// ---------- edit cards (1080x1920 units) ----------
+
+export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (cur && ctx.measureText(next).width > maxW) {
+      lines.push(cur);
+      cur = w;
+    } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+const easeOut = (x: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+
+function cardBase(ctx: CanvasRenderingContext2D, accent: Accent, assets: CardAssets, showMark = true) {
+  ctx.fillStyle = CARD_BLACK;
+  ctx.fillRect(0, 0, 1080, 1920);
+  globe(ctx, 540, 960, 470, ACCENTS[accent], 0.08);
+  if (showMark) {
+    const wm = assets.wordmark;
+    const w = 420;
+    ctx.drawImage(wm, 540 - w / 2, 110, w, (wm.height / wm.width) * w);
+  }
+}
+
+/** Opener: "PROOF OF WORK", then "CONGRATS {NAME}" with the stats. t in seconds. */
+export const OPENER_SEC = 3.6;
+export function drawOpener(ctx: CanvasRenderingContext2D, d: CardData, accent: Accent, fonts: Fonts, assets: CardAssets, t: number) {
+  const A = ACCENT_TEXT[accent];
+  cardBase(ctx, accent, assets);
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  if (t < 1.3) {
+    const k = easeOut(t / 0.5);
+    const out = t > 1.1 ? 1 - (t - 1.1) / 0.2 : 1;
+    ctx.globalAlpha = k * out;
+    ctx.fillStyle = CREAM;
+    ctx.font = `260px ${fonts.bebas}`;
+    ctx.fillText("PROOF OF", 540, 900 - (1 - k) * 40);
+    ctx.fillText("WORK", 540, 1140 - (1 - k) * 40);
+    ctx.fillStyle = A;
+    ctx.fillRect(540 - 180 * k, 1200, 360 * k, 4);
+  } else {
+    const u = t - 1.3;
+    const a1 = easeOut(u / 0.4);
+    const a2 = easeOut((u - 0.35) / 0.4);
+    const a3 = easeOut((u - 0.7) / 0.45);
+    ctx.globalAlpha = a1;
+    ctx.fillStyle = CREAM;
+    ctx.font = `200px ${fonts.bebas}`;
+    ctx.fillText("CONGRATS,", 540, 640 - (1 - a1) * 30);
+    ctx.globalAlpha = a2;
+    ctx.fillStyle = A;
+    const nameUp = d.name.toUpperCase();
+    fitFont(ctx, nameUp, fonts.bebas, 150, 940);
+    ctx.fillText(nameUp, 540, 810 - (1 - a2) * 30);
+    ctx.globalAlpha = a3;
+    ctx.fillStyle = "rgba(245,242,234,0.75)";
+    ctx.font = `italic 400 48px ${fonts.garamond}`;
+    ctx.fillText("Just what hit the account:", 540, 960);
+    ctx.fillStyle = A;
+    fitFont(ctx, d.amount, fonts.anton, 280, 940);
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 20;
+    ctx.fillText(d.amount, 540, 1260 - (1 - a3) * 30);
+    ctx.restore();
+    ctx.fillStyle = CREAM;
+    ctx.font = `700 50px ${fonts.garamond}`;
+    ctx.fillText(`in ${d.workLine}.`, 540, 1350);
+    ctx.fillStyle = "rgba(245,242,234,0.6)";
+    ctx.font = `italic 400 38px ${fonts.garamond}`;
+    ctx.fillText(d.period, 540, 1420);
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = A;
+  ctx.font = `600 40px ${fonts.garamond}`;
+  spaced(ctx, "EARN YOUR SEAT.", 540, 1760, 12);
+  ctx.restore();
+}
+
+/** Title card before each answer: "QUESTION 02 / 05" + the question. */
+export const TITLE_SEC = 1.8;
+export function drawTitleCard(ctx: CanvasRenderingContext2D, n: number, total: number, text: string, accent: Accent, fonts: Fonts, assets: CardAssets, t: number) {
+  const A = ACCENT_TEXT[accent];
+  cardBase(ctx, accent, assets);
+  const k = easeOut(t / 0.45);
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.globalAlpha = k;
+  ctx.fillStyle = A;
+  ctx.font = `600 40px ${fonts.garamond}`;
+  spaced(ctx, `QUESTION ${String(n).padStart(2, "0")} / ${String(total).padStart(2, "0")}`, 540, 700, 12);
+  ctx.fillRect(540 - 120, 730, 240, 3);
+  ctx.fillStyle = CREAM;
+  ctx.font = `128px ${fonts.bebas}`;
+  let lines = wrapLines(ctx, text.toUpperCase(), 940);
+  let size = 128;
+  while (lines.length > 5 && size > 80) {
+    size -= 12;
+    ctx.font = `${size}px ${fonts.bebas}`;
+    lines = wrapLines(ctx, text.toUpperCase(), 940);
+  }
+  const lh = size * 1.02;
+  lines.forEach((l, i) => ctx.fillText(l, 540, 880 + i * lh + (1 - k) * 40));
+  ctx.restore();
+}

@@ -1,23 +1,23 @@
 "use client";
-// VimProof: info -> question -> record -> captions -> review -> render -> share.
+// VimProof: stats (demo) -> your 6 clips -> record -> captions -> review -> full cut -> shorts.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Bracketed, Btn, Eyebrow, Hairline, Progress, TopBar, Wordmark } from "@/components/ui";
+import { Btn, Eyebrow, Hairline, Progress, TopBar, Wordmark } from "@/components/ui";
 import { formatMoney, newId, parseAmountToCents, payPeriod, TIMEFRAMES, timeframeLine, cleanName } from "@/lib/format";
-import { pickQuestion, STORY_MAX_SEC, SUBLINE, type ProofQuestion } from "@/lib/questions";
+import { INTRO, pickSet, STORY_MAX_SEC, swapQuestion, type ProofQuestion } from "@/lib/questions";
 import { estimateWords, retime } from "@/lib/captions";
-import type { RefScore, TranscriptSource } from "@/lib/types";
+import type { TranscriptSource } from "@/lib/types";
 import { canRecord, download, extFor, probeDuration, shareOrDownload } from "@/lib/client/media";
 import { transcribeVideo } from "@/lib/client/audio";
 import { speechAvailable } from "@/lib/client/speech";
 import { ACCENTS, ACCENT_TEXT, proofCardPng, type Accent, type CardData } from "@/lib/client/proofcard";
-import { primeAudio, renderStory, type RenderResult } from "@/lib/client/render";
+import { fullCut, primeAudio, renderTimeline, shortCut, timelineSec, type CutAnswer, type RenderResult, type RenderTake } from "@/lib/client/render";
 import Recorder, { type RecordedTake } from "./Recorder";
-import { editOrder, type ClientConfig, type ClientTake } from "./types";
+import { clipLabel, type ClientConfig, type ClientTake } from "./types";
 
-type Phase = "info" | "question" | "record" | "blocked" | "captions" | "review" | "render" | "done";
+type Phase = "info" | "plan" | "record" | "blocked" | "captions" | "review" | "render" | "done";
 
-const LS = { done: "vp_done", skip: "vp_skip", name: "vp_name", tf: "vp_tf", count: "vp_count" };
+const LS = { done: "vp_done", name: "vp_name", tf: "vp_tf", count: "vp_count" };
 const ACCENT_ORDER: Accent[] = ["red", "blue", "green", "white"];
 
 function readList(k: string): string[] {
@@ -27,28 +27,30 @@ function readList(k: string): string[] {
     return [];
   }
 }
-function pushList(k: string, v: string) {
+function pushList(k: string, vs: string[]) {
   const list = readList(k);
-  if (!list.includes(v)) localStorage.setItem(k, JSON.stringify([...list, v]));
+  localStorage.setItem(k, JSON.stringify([...list, ...vs.filter((v) => !list.includes(v))]));
 }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "proof";
+const asRender = (t: ClientTake): RenderTake => ({ blob: t.blob, words: t.words, durationSec: t.durationSec });
+
+type ShortState = { status: "idle" | "rendering" | "ready" | "failed"; progress: number; result?: RenderResult };
 
 export default function ProofFlow() {
-  const [cfg, setCfg] = useState<ClientConfig>({ whisper: false, llm: false, store: "file", bookingUrl: "" });
+  const [cfg, setCfg] = useState<ClientConfig>({ whisper: false, store: "file", bookingUrl: "" });
   const [phase, setPhase] = useState<Phase>("info");
   const [name, setName] = useState("");
   const [amountText, setAmountText] = useState("");
   const [tf, setTf] = useState("week");
-  const [question, setQuestion] = useState<ProofQuestion>(() => pickQuestion([]));
+  const [set, setSet] = useState<ProofQuestion[]>([]);
   const [blocked, setBlocked] = useState<"denied" | "unsupported" | "error">("denied");
   const [takes, setTakes] = useState<ClientTake[]>([]);
-  const [ref, setRef] = useState<RefScore | null>(null);
-  const [refState, setRefState] = useState<"off" | "pending" | "done" | "failed">("off");
   const [accent, setAccent] = useState<Accent>("red");
   const [cardUrl, setCardUrl] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<RenderResult | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [shorts, setShorts] = useState<Record<number, ShortState>>({});
   const [saved, setSaved] = useState<"no" | "saving" | "yes" | "failed">("no");
   const [toast, setToast] = useState<string | null>(null);
 
@@ -56,12 +58,12 @@ export default function ProofFlow() {
   const takesRef = useRef<ClientTake[]>([]);
   const pending = useRef<Map<string, Promise<void>>>(new Map());
   const fileInput = useRef<HTMLInputElement>(null);
+  const busy = useRef(false); // one render at a time
 
   useEffect(() => {
     takesRef.current = takes;
   }, [takes]);
 
-  // Config + remembered name. Client-only values, so read them after mount.
   useEffect(() => {
     fetch("/api/config")
       .then((r) => r.json())
@@ -74,7 +76,6 @@ export default function ProofFlow() {
     if (n) setName(n);
     if (t) setTf(t);
     setAccent(ACCENT_ORDER[count % ACCENT_ORDER.length]);
-    setQuestion(pickQuestion(readList(LS.done), readList(LS.skip)));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
@@ -116,21 +117,10 @@ export default function ProofFlow() {
 
   const onTake = useCallback(
     (t: RecordedTake) => {
-      const take: ClientTake = {
-        id: t.id,
-        role: t.role,
-        index: t.index,
-        prompt: t.prompt,
-        blob: t.blob,
-        mime: t.mime,
-        durationSec: t.durationSec,
-        transcript: "",
-        words: [],
-        source: "none",
-        status: "pending",
-        inStory: false,
-      };
-      setTakes((ts) => [...ts, take]);
+      setTakes((ts) => [
+        ...ts,
+        { id: t.id, role: t.role, index: t.index, questionId: t.questionId, prompt: t.prompt, blob: t.blob, mime: t.mime, durationSec: t.durationSec, transcript: "", words: [], source: "none", status: "pending" },
+      ]);
       void transcribe(t.id, t.blob, t.durationSec, t.liveText);
     },
     [transcribe],
@@ -141,99 +131,43 @@ export default function ProofFlow() {
     ids.forEach((id) => pending.current.delete(id));
   }, []);
 
-  const waitForTranscripts = async (ms: number) => {
-    await Promise.race([Promise.all([...pending.current.values()]), new Promise((r) => setTimeout(r, ms))]);
-  };
-
-  const refInput = (ts: ClientTake[]) => ({
-    question: question.text,
-    cues: question.clips.map((c) => c.cue),
-    clips: ts.map((t) => ({ label: t.role === "hook" ? "hook" : `${t.role} ${t.index + 1}`, transcript: t.transcript, seconds: t.durationSec })),
-    totalSec: ts.reduce((a, t) => a + t.durationSec, 0),
-  });
-
-  const getFollowups = useCallback(async () => {
-    if (!cfg.llm) return null;
-    await waitForTranscripts(25_000);
-    const clips = takesRef.current.filter((t) => t.role === "clip");
-    if (!clips.some((t) => t.transcript.trim())) return null;
-    const res = await fetch("/api/ref", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ mode: "followup", input: refInput(clips) }),
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as { swap: boolean; followups: string[] };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cfg.llm, question]);
-
   const onDenied = useCallback((reason: "denied" | "unsupported" | "error") => {
     setBlocked(reason);
     setPhase("blocked");
   }, []);
 
-  const resetTakes = () => {
+  const swap = useCallback((i: number) => setSet((s) => swapQuestion(s, i, readList(LS.done))), []);
+  const toCaptions = useCallback(() => setPhase("captions"), []);
+
+  const reset = () => {
     setTakes([]);
     pending.current.clear();
-    setRef(null);
-    setRefState("off");
     setResult(null);
     setRenderError(null);
+    setShorts({});
     setSaved("no");
     subId.current = null;
   };
 
-  const swap = () => {
-    pushList(LS.skip, question.id);
-    setQuestion(pickQuestion(readList(LS.done), readList(LS.skip)));
-    resetTakes();
-    setPhase("question");
-  };
-
-  const toCaptions = useCallback(() => setPhase("captions"), []);
-
   const onUpload = async (file: File | undefined) => {
     if (!file) return;
-    resetTakes();
+    reset();
     const durationSec = (await probeDuration(file)) || 30;
     const id = newId("take");
-    setTakes([
-      { id, role: "upload", index: 0, prompt: question.text, blob: file, mime: file.type || "video/mp4", durationSec, transcript: "", words: [], source: "none", status: "pending", inStory: true },
-    ]);
+    setTakes([{ id, role: "upload", index: 0, questionId: null, prompt: "Uploaded video", blob: file, mime: file.type || "video/mp4", durationSec, transcript: "", words: [], source: "none", status: "pending" }]);
     void transcribe(id, file, durationSec, "");
     setPhase("captions");
   };
 
-  // ---- review ----
+  // ---- edit ----
 
-  const storyTakes = editOrder(takes).filter((t) => t.inStory);
-  const storySec = storyTakes.reduce((a, t) => a + t.durationSec, 0);
-
-  const enterReview = () => {
-    // Default story: hook, then clips in order while it fits in one Instagram story.
-    let total = 0;
-    const picked = new Set<string>();
-    editOrder(takes).forEach((t, i) => {
-      if (i === 0 || total + t.durationSec <= STORY_MAX_SEC) {
-        picked.add(t.id);
-        total += t.durationSec;
-      }
-    });
-    setTakes((ts) => ts.map((t) => ({ ...t, inStory: picked.has(t.id) })));
-    setPhase("review");
-
-    const scoreable = takes.filter((t) => t.transcript.trim());
-    if (cfg.llm && scoreable.length && refState === "off") {
-      setRefState("pending");
-      fetch("/api/ref", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "score", input: refInput(editOrder(takes)) }) })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then((s: RefScore) => {
-          setRef(s);
-          setRefState("done");
-        })
-        .catch(() => setRefState("failed"));
-    }
-  };
+  const intro = takes.filter((t) => t.role === "intro" || t.role === "upload");
+  const answers: (CutAnswer & { questionId: string })[] = set
+    .map((q, i) => ({ q, n: i + 1, ts: takes.filter((t) => t.role === "answer" && t.index === i + 1) }))
+    .filter((a) => a.ts.length)
+    .map((a) => ({ takes: a.ts.map(asRender), question: a.q.text, n: a.n, questionId: a.q.id }));
+  const fullScenes = fullCut(intro.map(asRender), answers, set.length || 5);
+  const fullSec = timelineSec(fullScenes);
 
   // Proof card preview, regenerated when the card changes.
   useEffect(() => {
@@ -256,7 +190,7 @@ export default function ProofFlow() {
   const save = async (video: RenderResult | null) => {
     setSaved("saving");
     subId.current ??= newId("sub");
-    const ts = editOrder(takesRef.current);
+    const ts = takesRef.current;
     const sources = new Set(ts.map((t) => t.source));
     const source: TranscriptSource = sources.has("whisper") ? "whisper" : sources.has("browser") ? "browser" : ts.some((t) => t.transcript) ? "manual" : "none";
     try {
@@ -268,26 +202,28 @@ export default function ProofFlow() {
           name: cleanName(name),
           amountCents,
           timeframe: tf,
-          questionId: question.id,
-          storySec: video ? video.durationSec : 0,
+          questionIds: set.map((q) => q.id),
+          videoSec: video ? video.durationSec : 0,
           transcriptSource: source,
-          ref,
           video: video ? { mimeType: video.mime, bytes: video.blob.size, width: video.width, height: video.height } : null,
           segments: ts.map((t) => ({
             role: t.role,
-            index: t.index + 1,
+            index: t.index,
+            questionId: t.questionId,
             prompt: t.prompt,
             durationSec: t.durationSec,
             transcript: t.transcript,
             words: t.words,
             source: t.source,
-            inStory: t.inStory,
           })),
         }),
       });
       if (!res.ok) throw new Error(String(res.status));
       setSaved("yes");
-      pushList(LS.done, question.id);
+      pushList(
+        LS.done,
+        ts.map((t) => t.questionId).filter((x): x is string => !!x),
+      );
       localStorage.setItem(LS.count, String(Number(localStorage.getItem(LS.count) || 0) + 1));
     } catch {
       setSaved("failed");
@@ -295,19 +231,14 @@ export default function ProofFlow() {
   };
 
   const makeVideo = async () => {
-    if (!card) return;
+    if (!card || busy.current) return;
+    busy.current = true;
     const audio = primeAudio(); // inside the tap, so iOS lets sound through
     setPhase("render");
     setProgress(0);
     setRenderError(null);
     try {
-      const out = await renderStory({
-        takes: storyTakes.map((t) => ({ blob: t.blob, words: t.words, durationSec: t.durationSec })),
-        card,
-        accent,
-        audio,
-        onProgress: setProgress,
-      });
+      const out = await renderTimeline({ scenes: fullScenes, card, accent, audio, onProgress: setProgress });
       if (!out.blob.size) throw new Error("empty render");
       setResult(out);
       setPhase("done");
@@ -317,6 +248,30 @@ export default function ProofFlow() {
       setPhase("done");
       void save(null);
     } finally {
+      busy.current = false;
+      void audio.close().catch(() => undefined);
+    }
+  };
+
+  const makeShort = async (a: CutAnswer) => {
+    if (!card || busy.current) return;
+    busy.current = true;
+    const audio = primeAudio();
+    setShorts((s) => ({ ...s, [a.n]: { status: "rendering", progress: 0 } }));
+    try {
+      const out = await renderTimeline({
+        scenes: shortCut(a, set.length || 5),
+        card,
+        accent,
+        audio,
+        onProgress: (p) => setShorts((s) => ({ ...s, [a.n]: { status: "rendering", progress: p } })),
+      });
+      if (!out.blob.size) throw new Error("empty render");
+      setShorts((s) => ({ ...s, [a.n]: { status: "ready", progress: 1, result: out } }));
+    } catch {
+      setShorts((s) => ({ ...s, [a.n]: { status: "failed", progress: 0 } }));
+    } finally {
+      busy.current = false;
       void audio.close().catch(() => undefined);
     }
   };
@@ -327,43 +282,45 @@ export default function ProofFlow() {
   };
 
   const resultUrl = useMemo(() => (result ? URL.createObjectURL(result.blob) : null), [result]);
-  useEffect(() => () => {
-    if (resultUrl) URL.revokeObjectURL(resultUrl);
-  }, [resultUrl]);
+  useEffect(
+    () => () => {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+    },
+    [resultUrl],
+  );
 
   const flash = (m: string) => {
     setToast(m);
     setTimeout(() => setToast(null), 2200);
   };
-
-  const shareVideo = async () => {
-    if (!result) return;
-    const r = await shareOrDownload(result.blob, `vimproof-${slug(name)}.${extFor(result.mime)}`, "Proof of work");
-    if (r === "downloaded") flash("Saved. Post it to your story.");
+  const share = async (r: RenderResult, suffix: string) => {
+    const out = await shareOrDownload(r.blob, `vimproof-${slug(name)}${suffix}.${extFor(r.mime)}`, "Proof of work");
+    if (out === "downloaded") flash("Saved to your downloads.");
   };
   const shareCard = async () => {
     if (!card) return;
-    const b = await proofCardPng(card, accent);
-    const r = await shareOrDownload(b, `proof-${slug(name)}.png`, "Proof of work");
-    if (r === "downloaded") flash("Proof card saved.");
+    const out = await shareOrDownload(await proofCardPng(card, accent), `proof-${slug(name)}.png`, "Proof of work");
+    if (out === "downloaded") flash("Proof card saved.");
   };
 
   const startOver = () => {
-    resetTakes();
-    setQuestion(pickQuestion(readList(LS.done), readList(LS.skip)));
-    setPhase("question");
+    reset();
+    setSet(pickSet(name, readList(LS.done)));
+    setPhase("plan");
   };
+
+  const anyShortBusy = Object.values(shorts).some((s) => s.status === "rendering");
 
   // ---- screens ----
 
   if (phase === "record") {
     return (
       <Recorder
-        question={question}
+        name={cleanName(name)}
+        questions={set}
         useBrowserSpeech={!cfg.whisper}
         onTake={onTake}
         onRemove={onRemove}
-        getFollowups={getFollowups}
         onSwap={swap}
         onDenied={onDenied}
         onDone={toCaptions}
@@ -387,11 +344,12 @@ export default function ProofFlow() {
               if (!cleanName(name) || !amountCents) return;
               localStorage.setItem(LS.name, cleanName(name));
               localStorage.setItem(LS.tf, tf);
-              setPhase("question");
+              setSet(pickSet(cleanName(name), readList(LS.done)));
+              setPhase("plan");
             }}
           >
             <label className="eyebrow text-white/60" htmlFor="name">
-              Name on the card
+              Your name
             </label>
             <input id="name" className="field mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="First and last" autoComplete="name" autoCapitalize="words" enterKeyHint="next" />
 
@@ -412,7 +370,6 @@ export default function ProofFlow() {
                 enterKeyHint="done"
               />
             </div>
-            <p className="italic-sub mt-2 text-[15px] text-white/50">What actually hit your account. Not projected. Not revenue.</p>
 
             <p className="eyebrow mt-8 text-white/60">Over</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
@@ -422,6 +379,9 @@ export default function ProofFlow() {
                 </button>
               ))}
             </div>
+            <p className="micro mt-5 border border-dashed border-petal/30 p-3 leading-relaxed text-white/55">
+              Demo: you type your numbers. In the real version they come straight from payouts and you skip this step.
+            </p>
 
             <div className="mt-auto pt-8">
               <button type="submit" className="btn btn-primary" disabled={!cleanName(name) || !amountCents}>
@@ -432,32 +392,37 @@ export default function ProofFlow() {
         </>
       )}
 
-      {phase === "question" && (
+      {phase === "plan" && (
         <>
           <TopBar onBack={() => setPhase("info")} right={<Wordmark className="h-7" />} />
           <div className="rise mt-6 flex flex-1 flex-col">
-            <Eyebrow>Your question</Eyebrow>
-            <h1 className="heading mt-4 text-[46px]" data-testid="question">
-              {question.text}
-            </h1>
-            <p className="italic-sub mt-3 text-[20px] text-petal">{SUBLINE}</p>
-            <Hairline className="my-8" />
-            <ol className="flex flex-col gap-3">
-              {question.clips.map((c, i) => (
-                <li key={i} className="flex gap-4">
-                  <span className="impact w-7 text-[18px] text-petal/70">0{i + 1}</span>
-                  <span className="text-[17px] text-white/75">{c.cue}</span>
+            <Eyebrow>Congrats, {cleanName(name).split(" ")[0]}</Eyebrow>
+            <h1 className="heading mt-3 text-[46px]">Six short clips. Then we cut it.</h1>
+            <p className="italic-sub mt-2 text-[18px] text-white/70">One intro, then your five questions. About 20 seconds each.</p>
+            <Hairline className="my-6" />
+            <ol className="flex flex-col gap-4" data-testid="plan">
+              <li className="flex gap-4">
+                <span className="impact w-8 text-[20px] text-petal/70">00</span>
+                <span className="flex-1">
+                  <span className="block text-[18px]">{INTRO.text}</span>
+                  <span className="italic-sub block text-[15px] text-white/55">{INTRO.cue}</span>
+                </span>
+              </li>
+              {set.map((q, i) => (
+                <li key={q.id} className="flex gap-4" data-testid="plan-q">
+                  <span className="impact w-8 text-[20px] text-petal/70">0{i + 1}</span>
+                  <span className="flex-1 text-[18px] text-white/90">{q.text}</span>
+                  <button type="button" onClick={() => swap(i)} className="micro self-start pt-1 text-petal/80 underline underline-offset-4" aria-label={`Swap question ${i + 1}`}>
+                    Swap
+                  </button>
                 </li>
               ))}
             </ol>
-            <p className="micro mt-6 text-white/45">4 short clips · ~30s each · you can wrap after the first</p>
+            <p className="micro mt-6 text-white/45">Win or lose. Skip their name. You can swap any question.</p>
 
             <div className="mt-auto flex flex-col gap-3 pt-8">
               <Btn spear onClick={() => (canRecord() ? setPhase("record") : onDenied("unsupported"))} data-testid="ready">
                 I&rsquo;m ready
-              </Btn>
-              <Btn variant="ghost" onClick={swap}>
-                Swap it
               </Btn>
               <Btn variant="quiet" onClick={() => fileInput.current?.click()}>
                 Upload a video instead
@@ -469,7 +434,7 @@ export default function ProofFlow() {
 
       {phase === "blocked" && (
         <>
-          <TopBar onBack={() => setPhase("question")} />
+          <TopBar onBack={() => setPhase("plan")} />
           <div className="mt-10 flex flex-1 flex-col">
             <Eyebrow>{blocked === "denied" ? "Camera blocked" : "Camera unavailable"}</Eyebrow>
             <h1 className="heading mt-4 text-[44px]">{blocked === "denied" ? "Let it see you." : "This browser can't record."}</h1>
@@ -497,16 +462,17 @@ export default function ProofFlow() {
 
       {phase === "captions" && (
         <Captions
-          takes={editOrder(takes)}
+          takes={takes}
+          set={set}
           whisper={cfg.whisper}
           speech={speechAvailable()}
           onEdit={(id, text) => {
             const t = takes.find((x) => x.id === id);
             if (!t) return;
-            patchTake(id, { transcript: text, words: retime(t.words, text, t.durationSec), source: t.source === "none" || (t.source === "manual" && !t.transcript) ? "manual" : t.source });
+            patchTake(id, { transcript: text, words: retime(t.words, text, t.durationSec), source: t.source === "none" ? "manual" : t.source });
           }}
           onBack={startOver}
-          onNext={enterReview}
+          onNext={() => setPhase("review")}
         />
       )}
 
@@ -522,10 +488,10 @@ export default function ProofFlow() {
               </div>
             </div>
             <div className="flex flex-1 flex-col">
+              <p className="heading text-[26px]">Congrats, {card?.name.split(" ")[0]}</p>
               <p className="impact text-[34px]" style={{ color: ACCENT_TEXT[accent] }}>
                 {card?.amount}
               </p>
-              <p className="italic-sub text-[17px] text-white/80">{card?.name}</p>
               <p className="micro mt-1 text-white/50">{card?.period}</p>
               <p className="eyebrow mt-5 text-white/60">Card color</p>
               <div className="mt-2 flex gap-2">
@@ -543,53 +509,30 @@ export default function ProofFlow() {
             </div>
           </div>
 
-          {refState !== "off" && (
-            <Bracketed className="mt-6 bg-black/25 p-5">
-              <Eyebrow>The ref</Eyebrow>
-              {refState === "pending" && <p className="italic-sub mt-2 text-white/60">Watching your tape…</p>}
-              {refState === "failed" && <p className="italic-sub mt-2 text-white/60">The ref sat this one out.</p>}
-              {ref && (
-                <>
-                  <p className="mt-2 text-[18px]">{ref.roast}</p>
-                  <p className="mt-3 text-[17px] text-petal">
-                    <b>Fix:</b> {ref.fix}
-                  </p>
-                  {ref.trim_before_posting.length > 0 && <p className="micro mt-3 text-white/55">Trim before posting: {ref.trim_before_posting.join(" · ")}</p>}
-                  <button type="button" onClick={startOver} className="micro mt-4 text-petal underline underline-offset-4">
-                    Retake the whole thing
-                  </button>
-                </>
-              )}
-            </Bracketed>
-          )}
-
-          {takes.length > 0 && (
-            <div className="mt-6">
-              <div className="flex items-baseline justify-between">
-                <Eyebrow>In the story</Eyebrow>
-                <span className={`micro ${storySec > STORY_MAX_SEC ? "text-proof-red" : "text-white/55"}`}>
-                  {Math.round(storySec)}s / {STORY_MAX_SEC}s
-                </span>
-              </div>
-              <div className="mt-3 flex flex-col gap-2">
-                {editOrder(takes).map((t) => (
-                  <button key={t.id} type="button" className="chip flex items-center gap-3" data-on={t.inStory} onClick={() => patchTake(t.id, { inStory: !t.inStory })}>
-                    <span className={`h-4 w-4 shrink-0 border ${t.inStory ? "border-petal bg-petal" : "border-white/40"}`} />
-                    <span className="min-w-0 flex-1">
-                      <span className="micro block text-white/50">
-                        {t.role === "hook" ? "Hook · plays first" : t.role === "upload" ? "Your video" : `${t.role === "clip" ? "Clip" : "Follow-up"} ${t.index + 1}`} · {Math.round(t.durationSec)}s
-                      </span>
-                      <span className="block truncate text-[16px] font-normal text-white/80">{t.transcript || t.prompt}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-              {storySec > STORY_MAX_SEC && <p className="italic-sub mt-2 text-[15px] text-white/60">Instagram cuts stories at 60s. Turn a clip off.</p>}
+          <div className="mt-6">
+            <div className="flex items-baseline justify-between">
+              <Eyebrow>The cut</Eyebrow>
+              <span className="micro text-white/55">{Math.round(fullSec)}s</span>
             </div>
-          )}
+            <ol className="mt-3 flex flex-col gap-1 text-[16px] text-white/75" data-testid="cut">
+              <li className="micro text-white/50">Proof of work · Congrats, {card?.name.split(" ")[0]}</li>
+              {intro.length > 0 && <li>{intro[0].role === "upload" ? "Your video" : "Intro"}</li>}
+              {answers.map((a) => (
+                <li key={a.n} className="truncate">
+                  <span className="text-petal">Q{a.n}</span> · {a.question}
+                </li>
+              ))}
+              <li className="micro text-white/50">Proof card</li>
+            </ol>
+            {fullSec > STORY_MAX_SEC && (
+              <p className="italic-sub mt-3 text-[15px] text-white/60">
+                Over 60s, so Instagram splits it in your story. Post the full cut to Reels, and the one-question shorts to your story.
+              </p>
+            )}
+          </div>
 
           <div className="mt-auto flex flex-col gap-3 pt-8">
-            <Btn spear onClick={() => void makeVideo()} disabled={!storyTakes.length} data-testid="make">
+            <Btn spear onClick={() => void makeVideo()} disabled={!takes.length} data-testid="make">
               Make the video
             </Btn>
             <Btn variant="quiet" onClick={cardOnly}>
@@ -601,21 +544,21 @@ export default function ProofFlow() {
 
       {phase === "render" && (
         <div className="flex flex-1 flex-col items-center justify-center text-center">
-          <Eyebrow className="eyebrow-pulse">Cutting your story</Eyebrow>
+          <Eyebrow className="eyebrow-pulse">Cutting your video</Eyebrow>
           <p className="impact mt-4 text-[64px] text-petal">{Math.round(progress * 100)}%</p>
           <Progress value={progress} className="mt-4" />
-          <p className="italic-sub mt-4 text-white/60">It plays through once in real time. Keep this screen open.</p>
+          <p className="italic-sub mt-4 text-white/60">It plays through once in real time, about {Math.round(fullSec)} seconds. Keep this screen open.</p>
         </div>
       )}
 
       {phase === "done" && (
         <>
           <TopBar right={<Wordmark className="h-7" />} />
-          <Eyebrow className="mt-4">{renderError ? "Proof card ready" : result ? "Ready to post" : "Proof card ready"}</Eyebrow>
+          <Eyebrow className="mt-4">{result ? "Ready to post" : "Proof card ready"}</Eyebrow>
           <h1 className="heading mt-3 text-[48px]">Earn your seat.</h1>
           <div className="mx-auto mt-5 aspect-[9/16] w-[72%] bg-card-black">
             {resultUrl ? (
-              <video src={resultUrl ?? undefined} className="h-full w-full object-cover" controls playsInline data-testid="final-video" />
+              <video src={resultUrl} className="h-full w-full object-cover" controls playsInline data-testid="final-video" />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               cardUrl && <img src={cardUrl} alt="Proof card" className="h-full w-full object-cover" />
@@ -623,28 +566,68 @@ export default function ProofFlow() {
           </div>
           {renderError && (
             <p className="italic-sub mt-4 text-[16px] text-white/65">
-              This phone couldn&rsquo;t burn the captions in. Your proof card and raw clip are below, and your answer is saved.
+              This phone couldn&rsquo;t cut the video. Your proof card and raw clips are below, and your answers are saved.
             </p>
           )}
           <div className="mt-6 flex flex-col gap-3">
             {result && (
-              <Btn spear onClick={() => void shareVideo()}>
-                Share to story
+              <Btn spear onClick={() => void share(result, "")}>
+                Share the full cut
               </Btn>
             )}
             <Btn variant={result ? "ghost" : "primary"} onClick={() => void shareCard()}>
               Save proof card
             </Btn>
-            {renderError && storyTakes[0] && (
-              <Btn variant="ghost" onClick={() => download(storyTakes[0].blob, `vimproof-raw.${extFor(storyTakes[0].mime)}`)}>
-                Save raw clip
+            {renderError && takes[0] && (
+              <Btn variant="ghost" onClick={() => takes.forEach((t, i) => download(t.blob, `vimproof-raw-${i + 1}.${extFor(t.mime)}`))}>
+                Save raw clips
               </Btn>
             )}
-            <Btn variant="quiet" onClick={startOver}>
-              Record another
-            </Btn>
           </div>
-          <p className="micro mt-4 text-center text-white/40" data-testid="saved">
+
+          {card && answers.length > 0 && (
+            <div className="mt-8" data-testid="shorts">
+              <Eyebrow>Shorts for your story</Eyebrow>
+              <p className="italic-sub mt-1 text-[15px] text-white/55">One question each, under 60 seconds. Each one renders in real time.</p>
+              <div className="mt-3 flex flex-col gap-2">
+                {answers.map((a) => {
+                  const st = shorts[a.n] ?? { status: "idle", progress: 0 };
+                  return (
+                    <div key={a.n} className="border border-petal/20 bg-black/20 p-3">
+                      <p className="text-[16px]">
+                        <span className="text-petal">Q{a.n}</span> · {a.question}
+                      </p>
+                      <div className="mt-2 flex items-center gap-3">
+                        {st.status === "rendering" ? (
+                          <Progress value={st.progress} />
+                        ) : st.status === "ready" && st.result ? (
+                          <button type="button" className="micro border border-petal px-3 py-2 text-petal" onClick={() => void share(st.result!, `-q${a.n}`)} data-testid={`short-share-${a.n}`}>
+                            Share short
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="micro border border-petal/40 px-3 py-2 text-petal disabled:opacity-30"
+                            disabled={anyShortBusy}
+                            onClick={() => void makeShort(a)}
+                            data-testid={`short-make-${a.n}`}
+                          >
+                            {st.status === "failed" ? "Try again" : "Make short"}
+                          </button>
+                        )}
+                        <span className="micro ml-auto text-white/45">~{Math.round(timelineSec(shortCut(a)))}s</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <Btn variant="quiet" className="mt-6" onClick={startOver}>
+            Record another
+          </Btn>
+          <p className="micro mt-2 text-center text-white/40" data-testid="saved">
             {saved === "saving" ? "Saving…" : saved === "yes" ? "Saved to the playbook" : saved === "failed" ? "Couldn't save. Check your signal." : ""}
           </p>
           {saved === "failed" && (
@@ -666,6 +649,7 @@ export default function ProofFlow() {
 
 function Captions(props: {
   takes: ClientTake[];
+  set: ProofQuestion[];
   whisper: boolean;
   speech: boolean;
   onEdit: (id: string, text: string) => void;
@@ -687,15 +671,15 @@ function Captions(props: {
         {takes.map((t) => (
           <div key={t.id}>
             <p className="micro text-white/50">
-              {t.role === "hook" ? "Hook" : t.role === "upload" ? "Your video" : `${t.role === "clip" ? "Clip" : "Follow-up"} ${t.index + 1}`} · {Math.round(t.durationSec)}s · {t.prompt}
+              {clipLabel(t)} · {Math.round(t.durationSec)}s · {t.role === "answer" ? (props.set[t.index - 1]?.text ?? t.prompt) : t.prompt}
             </p>
             <textarea
-              className="mt-2 min-h-[96px] w-full resize-y border border-petal/25 bg-black/25 p-3 text-[17px] leading-snug text-white outline-none focus:border-petal"
+              className="mt-2 min-h-[88px] w-full resize-y border border-petal/25 bg-black/25 p-3 text-[17px] leading-snug text-white outline-none focus:border-petal"
               value={t.transcript}
               disabled={t.status === "pending"}
               placeholder={t.status === "pending" ? "Transcribing…" : "What you said…"}
               onChange={(e) => props.onEdit(t.id, e.target.value)}
-              aria-label={`Caption for ${t.role} ${t.index + 1}`}
+              aria-label={`Caption for ${clipLabel(t)}`}
             />
           </div>
         ))}

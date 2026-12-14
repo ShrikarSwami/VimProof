@@ -1,11 +1,12 @@
 import type { SegmentRole, TranscriptSource, Word } from "@/lib/types";
 
-export type ClientConfig = { whisper: boolean; llm: boolean; store: string; bookingUrl: string };
+export type ClientConfig = { whisper: boolean; store: string; bookingUrl: string };
 
 export type ClientTake = {
   id: string;
   role: SegmentRole;
-  index: number;
+  index: number; // 0 = intro, 1-5 = question position
+  questionId: string | null;
   prompt: string;
   blob: Blob;
   mime: string;
@@ -14,10 +15,7 @@ export type ClientTake = {
   words: Word[];
   source: TranscriptSource;
   status: "pending" | "done";
-  inStory: boolean;
 };
 
-/** Edit order for the story: hook first, then everything else as recorded. */
-export function editOrder(takes: ClientTake[]): ClientTake[] {
-  return [...takes.filter((t) => t.role === "hook"), ...takes.filter((t) => t.role !== "hook")];
-}
+export const clipLabel = (t: Pick<ClientTake, "role" | "index">) =>
+  t.role === "intro" ? "Intro" : t.role === "upload" ? "Your video" : `Question ${t.index}`;

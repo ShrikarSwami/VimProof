@@ -1,0 +1,77 @@
+import { cleanName, newId } from "@/lib/format";
+import { getQuestion } from "@/lib/questions";
+import { getStore } from "@/lib/store";
+import type { RefScore, SegmentRecord, Submission, TranscriptSource, Word } from "@/lib/types";
+
+const SOURCES: TranscriptSource[] = ["whisper", "browser", "manual", "none"];
+const ROLES = ["clip", "followup", "hook", "upload"] as const;
+
+const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
+const num = (v: unknown, min = 0, max = 1e9) => Math.min(max, Math.max(min, Number(v) || 0));
+
+function words(v: unknown): Word[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 2000).map((w) => {
+    const o = w as Record<string, unknown>;
+    return { w: str(o.w, 60), s: num(o.s, 0, 3600), e: num(o.e, 0, 3600) };
+  });
+}
+
+function segments(v: unknown): SegmentRecord[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 12).map((x) => {
+    const o = x as Record<string, unknown>;
+    const role = ROLES.includes(o.role as (typeof ROLES)[number]) ? (o.role as SegmentRecord["role"]) : "clip";
+    const source = SOURCES.includes(o.source as TranscriptSource) ? (o.source as TranscriptSource) : "none";
+    return {
+      role,
+      index: num(o.index, 0, 10),
+      prompt: str(o.prompt, 300),
+      durationSec: num(o.durationSec, 0, 3600),
+      transcript: str(o.transcript, 20000),
+      words: words(o.words),
+      source,
+      inStory: Boolean(o.inStory),
+    };
+  });
+}
+
+export async function POST(req: Request) {
+  const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!b) return Response.json({ error: "bad json" }, { status: 400 });
+
+  const name = cleanName(str(b.name, 60));
+  const amountCents = Math.round(num(b.amountCents, 0, 10_000_000_000));
+  const q = getQuestion(str(b.questionId, 60));
+  if (!name || !amountCents || !q) return Response.json({ error: "name, amount and question are required" }, { status: 422 });
+
+  const segs = segments(b.segments);
+  const src = SOURCES.includes(b.transcriptSource as TranscriptSource) ? (b.transcriptSource as TranscriptSource) : "none";
+  const v = b.video as Record<string, unknown> | null | undefined;
+
+  const sub: Submission = {
+    id: /^sub_[a-z0-9]{8,24}$/.test(str(b.id, 40)) ? str(b.id, 40) : newId("sub"),
+    createdAt: new Date().toISOString(),
+    name,
+    amountCents,
+    timeframe: str(b.timeframe, 20) || "week",
+    questionId: q.id,
+    question: q.text,
+    segments: segs,
+    transcript: segs.map((s) => s.transcript.trim()).filter(Boolean).join(" ").slice(0, 60000),
+    answerSec: segs.reduce((a, s) => a + s.durationSec, 0),
+    storySec: num(b.storySec, 0, 3600),
+    transcriptSource: src,
+    ref: b.ref && typeof b.ref === "object" ? (b.ref as RefScore) : null,
+    video: v ? { mimeType: str(v.mimeType, 60), bytes: num(v.bytes), width: num(v.width, 0, 8000), height: num(v.height, 0, 8000) } : null,
+    device: str(req.headers.get("user-agent"), 300),
+  };
+
+  try {
+    await getStore().insertSubmission(sub);
+  } catch (e) {
+    console.error("save submission failed", e);
+    return Response.json({ error: "save failed" }, { status: 500 });
+  }
+  return Response.json({ id: sub.id });
+}

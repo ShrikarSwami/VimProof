@@ -1,17 +1,17 @@
 import { cleanName, newId } from "@/lib/format";
 import { getQuestion } from "@/lib/questions";
 import { getStore } from "@/lib/store";
-import type { RefScore, SegmentRecord, Submission, TranscriptSource, Word } from "@/lib/types";
+import type { SegmentRecord, Submission, TranscriptSource, Word } from "@/lib/types";
 
 const SOURCES: TranscriptSource[] = ["whisper", "browser", "manual", "none"];
-const ROLES = ["clip", "followup", "hook", "upload"] as const;
+const ROLES = ["intro", "answer", "upload"] as const;
 
 const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
 const num = (v: unknown, min = 0, max = 1e9) => Math.min(max, Math.max(min, Number(v) || 0));
 
 function words(v: unknown): Word[] {
   if (!Array.isArray(v)) return [];
-  return v.slice(0, 2000).map((w) => {
+  return v.slice(0, 3000).map((w) => {
     const o = w as Record<string, unknown>;
     return { w: str(o.w, 60), s: num(o.s, 0, 3600), e: num(o.e, 0, 3600) };
   });
@@ -21,17 +21,18 @@ function segments(v: unknown): SegmentRecord[] {
   if (!Array.isArray(v)) return [];
   return v.slice(0, 12).map((x) => {
     const o = x as Record<string, unknown>;
-    const role = ROLES.includes(o.role as (typeof ROLES)[number]) ? (o.role as SegmentRecord["role"]) : "clip";
+    const role = ROLES.includes(o.role as (typeof ROLES)[number]) ? (o.role as SegmentRecord["role"]) : "answer";
     const source = SOURCES.includes(o.source as TranscriptSource) ? (o.source as TranscriptSource) : "none";
+    const q = role === "answer" ? getQuestion(str(o.questionId, 60)) : undefined;
     return {
       role,
       index: num(o.index, 0, 10),
-      prompt: str(o.prompt, 300),
+      questionId: q?.id ?? null,
+      prompt: q?.text ?? str(o.prompt, 300),
       durationSec: num(o.durationSec, 0, 3600),
       transcript: str(o.transcript, 20000),
       words: words(o.words),
       source,
-      inStory: Boolean(o.inStory),
     };
   });
 }
@@ -42,10 +43,13 @@ export async function POST(req: Request) {
 
   const name = cleanName(str(b.name, 60));
   const amountCents = Math.round(num(b.amountCents, 0, 10_000_000_000));
-  const q = getQuestion(str(b.questionId, 60));
-  if (!name || !amountCents || !q) return Response.json({ error: "name, amount and question are required" }, { status: 422 });
-
   const segs = segments(b.segments);
+  if (!name || !amountCents || !segs.length) return Response.json({ error: "name, amount and at least one clip are required" }, { status: 422 });
+
+  const questionIds = (Array.isArray(b.questionIds) ? b.questionIds : [])
+    .map((id) => getQuestion(str(id, 60))?.id)
+    .filter((id): id is string => !!id)
+    .slice(0, 5);
   const src = SOURCES.includes(b.transcriptSource as TranscriptSource) ? (b.transcriptSource as TranscriptSource) : "none";
   const v = b.video as Record<string, unknown> | null | undefined;
 
@@ -55,14 +59,13 @@ export async function POST(req: Request) {
     name,
     amountCents,
     timeframe: str(b.timeframe, 20) || "week",
-    questionId: q.id,
-    question: q.text,
+    statsSource: "typed", // only the server can mark stats verified, once real payout data exists
+    questionIds,
     segments: segs,
     transcript: segs.map((s) => s.transcript.trim()).filter(Boolean).join(" ").slice(0, 60000),
     answerSec: segs.reduce((a, s) => a + s.durationSec, 0),
-    storySec: num(b.storySec, 0, 3600),
+    videoSec: num(b.videoSec, 0, 3600),
     transcriptSource: src,
-    ref: b.ref && typeof b.ref === "object" ? (b.ref as RefScore) : null,
     video: v ? { mimeType: str(v.mimeType, 60), bytes: num(v.bytes), width: num(v.width, 0, 8000), height: num(v.height, 0, 8000) } : null,
     device: str(req.headers.get("user-agent"), 300),
   };

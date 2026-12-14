@@ -8,13 +8,27 @@ create table if not exists public.submissions (
   name text,
   amount_cents bigint,
   timeframe text,
-  question_id text,
-  question text,
+  question_ids text[],
   transcript text,
   answer_sec numeric,
-  ref_total numeric,
   data jsonb not null
 );
+
+-- One row per recorded answer: the sales playbook table. Written alongside each submission.
+create table if not exists public.answers (
+  id text primary key, -- submission id + segment index
+  submission_id text not null references public.submissions (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  rep text,
+  role text, -- intro | answer | upload
+  position int,
+  question_id text,
+  prompt text,
+  transcript text,
+  seconds numeric,
+  transcript_source text
+);
+create index if not exists answers_question_idx on public.answers (question_id);
 
 create table if not exists public.leads (
   id text primary key,
@@ -37,3 +51,4 @@ create index if not exists leads_status_idx on public.leads (status);
 
 alter table public.submissions enable row level security;
 alter table public.leads enable row level security;
+alter table public.answers enable row level security;

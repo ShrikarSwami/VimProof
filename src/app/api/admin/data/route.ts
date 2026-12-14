@@ -1,4 +1,3 @@
-import { llmEnabled } from "@/lib/ai";
 import { adminPassword, isAdmin } from "@/lib/auth";
 import { getStore } from "@/lib/store";
 import { whisperEnabled } from "@/lib/transcribe";
@@ -11,6 +10,6 @@ export async function GET(req: Request) {
   return Response.json({
     submissions,
     leads,
-    status: { store: store.mode, whisper: whisperEnabled(), llm: llmEnabled() },
+    status: { store: store.mode, whisper: whisperEnabled() },
   });
 }

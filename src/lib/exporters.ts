@@ -1,5 +1,6 @@
 // CSV / JSON / JSONL exports for admin. Playbook = one JSON line per answer, ready for training or RAG.
 import { QUIZ } from "./quiz";
+import { getQuestion } from "./questions";
 import type { Lead, Submission } from "./types";
 import { formatMoney } from "./format";
 
@@ -25,17 +26,38 @@ export function submissionRows(subs: Submission[]) {
     amount: formatMoney(s.amountCents),
     amount_cents: s.amountCents,
     timeframe: s.timeframe,
-    question_id: s.questionId,
-    question: s.question,
+    stats_source: s.statsSource,
+    question_ids: s.questionIds,
+    clips: s.segments.length,
     answer_sec: Math.round(s.answerSec),
-    story_sec: Math.round(s.storySec),
+    video_sec: Math.round(s.videoSec),
     transcript_source: s.transcriptSource,
-    ref_total: s.ref?.total ?? "",
-    ref_blame: s.ref?.blame ?? "",
-    best_line: s.ref?.best_line ?? "",
-    play: s.ref?.play ?? "",
+    intro: s.segments.find((g) => g.role === "intro")?.transcript ?? "",
     transcript: s.transcript,
   }));
+}
+
+/** Playbook rows: one per answer, with the question it answers. Intro clips are left out. */
+export function answerRows(subs: Submission[]) {
+  const rows: Record<string, unknown>[] = [];
+  for (const s of subs) {
+    for (const g of s.segments) {
+      if (g.role === "intro" || !g.transcript.trim()) continue;
+      rows.push({
+        submission_id: s.id,
+        rep: s.name,
+        date: s.createdAt.slice(0, 10),
+        position: g.index,
+        question_id: g.questionId ?? "",
+        question: (g.questionId && getQuestion(g.questionId)?.text) || g.prompt,
+        tested_question: g.questionId ? (getQuestion(g.questionId)?.tested ?? false) : false,
+        answer: g.transcript,
+        seconds: Math.round(g.durationSec),
+        transcript_source: g.source,
+      });
+    }
+  }
+  return rows;
 }
 
 export function leadRows(leads: Lead[]) {
@@ -65,31 +87,8 @@ export function leadRows(leads: Lead[]) {
   });
 }
 
-/** Sales playbook training data: one line per recorded segment, with its context. */
+/** Sales playbook training data: JSONL, one line per answer. */
 export function playbookJsonl(subs: Submission[]): string {
-  const lines: string[] = [];
-  for (const s of subs) {
-    for (const seg of s.segments) {
-      if (!seg.transcript.trim()) continue;
-      lines.push(
-        JSON.stringify({
-          submission_id: s.id,
-          rep: s.name,
-          date: s.createdAt.slice(0, 10),
-          question_id: s.questionId,
-          question: s.question,
-          segment: `${seg.role}${seg.role === "hook" ? "" : ` ${seg.index}`}`,
-          prompt: seg.prompt,
-          answer: seg.transcript,
-          seconds: Math.round(seg.durationSec),
-          transcript_source: seg.source,
-          ref_total: s.ref?.total ?? null,
-          best_line: s.ref?.best_line ?? null,
-          play: s.ref?.play ?? null,
-          hedged_quotes: s.ref?.hedged_quotes ?? [],
-        }),
-      );
-    }
-  }
+  const lines = answerRows(subs).map((r) => JSON.stringify(r));
   return lines.join("\n") + (lines.length ? "\n" : "");
 }

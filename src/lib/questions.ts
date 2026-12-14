@@ -1,132 +1,119 @@
-// Proof-of-work video questions. Source of truth: QUESTIONS.md.
-// The call-notes draft bank was cut after testing (see QUESTIONS.md "Cut from the call notes").
-// Order = ref score, best first. #1 is the default for everybody.
-
-export type Clip = { cue: string; nudge: string };
+// Proof-of-work question bank. Every rep answers 5, one clip each, after an intro clip.
+// Source: QUESTIONS.md. The first 8 were tested (ref score out of 14). The rest were added Dec 14, 2026
+// in the same style and are UNTESTED: one real event, past tense, no win required, no dollars on camera.
 
 export type ProofQuestion = {
   id: string;
-  text: string;
-  note: string;
-  score: number; // ref score out of 14 from the simulated test
-  clips: [Clip, Clip, Clip, Clip];
+  text: string; // pinned on top in caps, and the title card in the edit
+  cue: string; // small line under it: what to actually say
+  nudge: string; // shown once if the answer runs short
+  tested: boolean;
+  score?: number; // ref score /14 from the simulated test (tested only)
 };
 
 export const SUBLINE = "Win or lose. Skip their name.";
-export const HOOK_PROMPT = "In one sentence, tell me the wildest part of that story.";
-export const CLIP_TARGET_SEC = 30;
-export const NUDGE_UNDER_SEC = 20;
-export const HOOK_MAX_SEC = 10;
-export const STORY_MAX_SEC = 60; // Instagram plays up to 60s as one story clip
+
+export const INTRO = {
+  text: "Introduce yourself.",
+  cue: "Your name, and how long you've been at Valon Marqs.",
+  example: "Hey, I'm Shrikar Swami. I've been at Valon Marqs for 2 days.",
+};
+
+export const QUESTIONS_PER_REP = 5;
+export const INTRO_CAP_SEC = 15;
+export const ANSWER_TARGET_SEC = 25;
+export const ANSWER_CAP_SEC = 45; // keeps a single-answer short under Instagram's 60s story clip
+export const NUDGE_UNDER_SEC = 8;
+export const STORY_MAX_SEC = 60;
 
 export const QUESTIONS: ProofQuestion[] = [
-  {
-    id: "almost-died",
-    text: "Tell me about the last deal that almost died on you.",
-    note: "Use this first, for everybody.",
-    score: 12.3,
-    clips: [
-      { cue: "Set the scene. Who were you talking to?", nudge: "What was happening right before it went bad?" },
-      { cue: "What did they say that almost killed it? Use their words.", nudge: "What went through your head?" },
-      { cue: "Play the talk back to the end. You said, they said.", nudge: "What did they say after that?" },
-      { cue: "What do you say now when you hear that?", nudge: "Say it to me like I'm them." },
-    ],
-  },
-  {
-    id: "lost-own-mistake",
-    text: "Tell me about a deal you lost by your own mistake.",
-    note: "Best for the playbook.",
-    score: 12.0,
-    clips: [
-      { cue: "Who was it, and how close were you?", nudge: "What made you think you had it?" },
-      { cue: "Take me to the minute it went wrong.", nudge: "What did they say or do right then?" },
-      { cue: "Same spot again. Say what you'd say now.", nudge: "What do you do right after you say it?" },
-      { cue: "Has that spot come up again? What happened?", nudge: "What did that person say?" },
-    ],
-  },
-  {
-    id: "hardest-lesson",
-    text: "A new guy starts tomorrow. Teach him your hardest lesson.",
-    note: "Best for training and recruiting.",
-    score: 11.0,
-    clips: [
-      { cue: "Tell me about one time you got it wrong.", nudge: "Who was it with?" },
-      { cue: "Tell me about one time you got it right.", nudge: "Who was that?" },
-      { cue: "Show me. Do both sides, you and the owner.", nudge: "Keep going. What does the owner say?" },
-      { cue: "What will he mess up first?", nudge: "How does he fix it?" },
-    ],
-  },
-  {
-    id: "think-about-it",
-    text: "Tell me about one person who said “let me think about it.”",
-    note: "The objection everybody hears.",
-    score: 10.5,
-    clips: [
-      { cue: "Pick one person. Who was it?", nudge: "What had you just told them?" },
-      { cue: "What was really bothering them?", nudge: "What did they say that gave it away?" },
-      { cue: "Play the talk back. You said, they said.", nudge: "What did they say after that?" },
-      { cue: "How did it end, yes or no?", nudge: "Which line would you use again?" },
-    ],
-  },
-  {
-    id: "bad-day",
-    text: "Tell me about a bad day that changed how you sell.",
-    note: "The human one.",
-    score: 10.3,
-    clips: [
-      { cue: "Start that morning. What was supposed to happen?", nudge: "Where were you?" },
-      { cue: "Take me to the worst minute of it.", nudge: "What did you see or hear?" },
-      { cue: "What did you change because of it?", nudge: "Show me. Say it or do it now." },
-      { cue: "Tell me about one time the change worked.", nudge: "What happened?" },
-    ],
-  },
-  {
-    id: "went-quiet",
-    text: "Tell me about somebody who went quiet on you.",
-    note: "Pulls real follow-up messages.",
-    score: 10.0,
-    clips: [
-      { cue: "Who was it, and how was it going before they went quiet?", nudge: "What was the last thing you remember them saying?" },
-      { cue: "What did you try that got nothing?", nudge: "Read me one, word for word." },
-      { cue: "What got the closest to a reply? Read it out.", nudge: "What did they write or say back?" },
-      { cue: "What would you send the next one?", nudge: "Why that?" },
-    ],
-  },
-  {
-    id: "drowning-owner",
-    text: "Tell me about an owner who was drowning when you met them.",
-    note: "Get the customer's OK before posting.",
-    score: 9.3,
-    clips: [
-      { cue: "Who was it, and what was eating up their day?", nudge: "What did they tell you about it?" },
-      { cue: "What did they tell you was going wrong?", nudge: "How did they say it?" },
-      { cue: "Play your talk back. You said, they said.", nudge: "What did they say after that?" },
-      { cue: "What have they told you since?", nudge: "If it's early, what did they say they wanted?" },
-    ],
-  },
-  {
-    id: "cold-then-listened",
-    text: "Tell me about a stranger who started cold, then listened.",
-    note: "Spare. Good for openers.",
-    score: 7.7,
-    clips: [
-      { cue: "Pick one person. Who was it?", nudge: "Door or phone? What were they doing?" },
-      { cue: "What was the first thing you said? Exact words.", nudge: "What did they say back?" },
-      { cue: "What happened right before they warmed up?", nudge: "What did you say just before that?" },
-      { cue: "How did it end?", nudge: "What would you do the same next time?" },
-    ],
-  },
+  // ---- tested (QUESTIONS.md #1-8) ----
+  { id: "almost-died", tested: true, score: 12.3, text: "Tell me about the last deal that almost died on you.", cue: "What did they say that almost killed it? Use their words.", nudge: "What did you say back?" },
+  { id: "lost-own-mistake", tested: true, score: 12.0, text: "Tell me about a deal you lost by your own mistake.", cue: "Take me to the minute it went wrong.", nudge: "Same spot again. What would you say now?" },
+  { id: "hardest-lesson", tested: true, score: 11.0, text: "A new guy starts tomorrow. Teach him your hardest lesson.", cue: "Tell me about one time you got it wrong.", nudge: "What will he mess up first?" },
+  { id: "think-about-it", tested: true, score: 10.5, text: "Tell me about one person who said “let me think about it.”", cue: "Play the talk back. You said, they said.", nudge: "What was really bothering them?" },
+  { id: "bad-day", tested: true, score: 10.3, text: "Tell me about a bad day that changed how you sell.", cue: "Take me to the worst minute of it.", nudge: "What did you change because of it?" },
+  { id: "went-quiet", tested: true, score: 10.0, text: "Tell me about somebody who went quiet on you.", cue: "What got the closest to a reply? Read it out.", nudge: "What would you send the next one?" },
+  { id: "drowning-owner", tested: true, score: 9.3, text: "Tell me about an owner who was drowning when you met them.", cue: "What did they tell you was going wrong?", nudge: "How did they say it?" },
+  { id: "cold-then-listened", tested: true, score: 7.7, text: "Tell me about a stranger who started cold, then listened.", cue: "What was the first thing you said? Exact words.", nudge: "What happened right before they warmed up?" },
+
+  // ---- added Dec 14, 2026, untested ----
+  { id: "almost-skipped", tested: false, text: "Tell me about the last door you almost didn't knock.", cue: "What made you knock it anyway?", nudge: "What did they say when they opened?" },
+  { id: "customer-tested-you", tested: false, text: "Tell me about a time a customer tested you.", cue: "What did they say? Use their words.", nudge: "What did you say back?" },
+  { id: "no-to-yes", tested: false, text: "Tell me about the moment a no turned into a yes.", cue: "What changed it? You said, they said.", nudge: "What was the exact line?" },
+  { id: "already-have-a-guy", tested: false, text: "Tell me about someone who said they already had a guy.", cue: "What did you say next?", nudge: "What did they say back?" },
+  { id: "price-pushback", tested: false, text: "Tell me about a price objection that almost got you.", cue: "What did they say about the price? Their words.", nudge: "What did you say right after?" },
+  { id: "hung-up", tested: false, text: "Tell me about a time you got hung up on or shut down, then got another shot.", cue: "What did you do right after?", nudge: "What did they say the second time?" },
+  { id: "first-real-talk", tested: false, text: "Tell me about your first real conversation here.", cue: "Who was it, and what did they say?", nudge: "What did you say that you wouldn't say now?" },
+  { id: "teammate-saved-it", tested: false, text: "Tell me about a time a teammate saved your deal.", cue: "What did they say or do that you didn't?", nudge: "What did you steal from them?" },
+  { id: "one-more-door", tested: false, text: "Tell me about the time you tried one more when you were done for the day.", cue: "What made you try one more?", nudge: "What did they say?" },
+  { id: "changed-your-pitch", tested: false, text: "Tell me about a customer who changed your pitch.", cue: "What did they say that made you change it?", nudge: "Say the new line like I'm them." },
+  { id: "toughest-owner", tested: false, text: "Tell me about the toughest owner you sat down with.", cue: "What did they push back on? Use their words.", nudge: "What did you say back?" },
+  { id: "got-quiet", tested: false, text: "Tell me about a time you asked for the money and it got quiet.", cue: "What did you say, and who talked first?", nudge: "What did they say?" },
+  { id: "replayed-that-night", tested: false, text: "Tell me about a talk you replayed in your head that night.", cue: "Which moment? What did they say?", nudge: "What would you say now?" },
+  { id: "referral-from-a-no", tested: false, text: "Tell me about someone who said no but sent you somebody.", cue: "How did that happen? You said, they said.", nudge: "What did you ask them?" },
+  { id: "slowed-down", tested: false, text: "Tell me about a time you had to slow down to keep a deal alive.", cue: "What did you notice, and what did you do?", nudge: "What did they say after?" },
+  { id: "partner-walked-in", tested: false, text: "Tell me about a deal where the spouse or partner walked in.", cue: "What did they say when they came in?", nudge: "How did you bring them in?" },
 ];
 
 export function getQuestion(id: string): ProofQuestion | undefined {
   return QUESTIONS.find((q) => q.id === id);
 }
 
-/** First session gets #1. After that, the best-scored question this rep hasn't done yet. */
-export function pickQuestion(doneIds: string[], skipIds: string[] = []): ProofQuestion {
-  const avoid = new Set([...doneIds, ...skipIds]);
-  const fresh = QUESTIONS.find((q) => !avoid.has(q.id));
-  if (fresh) return fresh;
-  const notSkipped = QUESTIONS.find((q) => !skipIds.includes(q.id));
-  return notSkipped ?? QUESTIONS[0];
+// ---- picking 5 per rep ----
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function rng(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffle<T>(list: T[], rand: () => number): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * The rep's 5: 2 tested + 3 new, a tested one first (strongest opener).
+ * Seeded by name so different reps get different sets and the same rep gets the same set on reload.
+ * Questions this rep already answered (`done`) go to the back of the line.
+ */
+export function pickSet(name: string, done: string[] = []): ProofQuestion[] {
+  const rand = rng(hash(name.trim().toLowerCase() || "rep"));
+  const fresh = (q: ProofQuestion) => !done.includes(q.id);
+  const order = (pool: ProofQuestion[]) => {
+    const s = shuffle(pool, rand);
+    return [...s.filter(fresh), ...s.filter((q) => !fresh(q))];
+  };
+  const tested = order(QUESTIONS.filter((q) => q.tested));
+  const untested = order(QUESTIONS.filter((q) => !q.tested));
+  const rest = shuffle([tested[1], ...untested.slice(0, 3)], rand);
+  return [tested[0], ...rest];
+}
+
+/** Swap one question for the next one this rep hasn't seen, from the same pool (tested/untested). */
+export function swapQuestion(set: ProofQuestion[], index: number, done: string[] = []): ProofQuestion[] {
+  const cur = set[index];
+  const used = new Set(set.map((q) => q.id));
+  const pool = QUESTIONS.filter((q) => q.tested === cur.tested && !used.has(q.id));
+  const next = pool.find((q) => !done.includes(q.id)) ?? pool[0] ?? QUESTIONS.find((q) => !used.has(q.id));
+  if (!next) return set;
+  return set.map((q, i) => (i === index ? next : q));
 }

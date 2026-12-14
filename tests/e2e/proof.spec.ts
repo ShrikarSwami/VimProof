@@ -3,11 +3,11 @@ import path from "node:path";
 
 async function info(page: Page, name: string, amount: string) {
   await page.goto("/proof");
-  await page.getByLabel("Name on the card").fill(name);
+  await page.getByLabel("Your name").fill(name);
   await page.getByLabel("Amount in dollars").fill(amount);
   await page.getByRole("button", { name: "This week" }).click();
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByTestId("question")).toBeVisible();
+  await expect(page.getByTestId("plan")).toBeVisible();
 }
 
 async function recordTake(page: Page, ms: number) {
@@ -17,69 +17,74 @@ async function recordTake(page: Page, ms: number) {
   await expect(page.getByTestId("after")).toBeVisible();
 }
 
-test("record flow: clip, nudge, wrap, hook, captions, render, saved, in admin", async ({ page }) => {
+test("6 clips: intro + 5 questions, captions, full cut, a short, saved, in admin", async ({ page }) => {
+  test.setTimeout(180_000);
   await info(page, "e2e collin west", "5,082");
-  await expect(page.getByTestId("question")).toHaveText("Tell me about the last deal that almost died on you.");
+
+  // 5 questions, first one tested; swap changes a question.
+  const items = page.getByTestId("plan-q");
+  await expect(items).toHaveCount(5);
+  const before = await items.nth(3).textContent();
+  await page.getByRole("button", { name: "Swap question 4" }).click();
+  await expect(items.nth(3)).not.toHaveText(before ?? "");
+  const qTexts = (await items.allTextContents()).map((t) => t.replace(/^0\d/, "").replace(/Swap$/, "").trim());
+
   await page.getByTestId("ready").click();
-
-  // Clip 1: short, so the nudge shows once.
-  await expect(page.getByTestId("cue")).toHaveText("Set the scene. Who were you talking to?");
-  await page.waitForFunction(() => {
-    const v = document.querySelector("video");
-    return !!v && v.readyState >= 2;
-  });
-  await recordTake(page, 2500);
-  await expect(page.getByText("What was happening right before it went bad?")).toBeVisible();
-
-  // Add to it: records a second take under the nudge.
-  await page.getByRole("button", { name: "Add to it" }).click();
-  await expect(page.getByTestId("cue")).toHaveText("What was happening right before it went bad?");
+  await expect(page.getByTestId("cue")).toHaveText("Introduce yourself.");
+  await page.waitForFunction(() => (document.querySelector("video")?.readyState ?? 0) >= 2);
   await recordTake(page, 1500);
+  await page.getByRole("button", { name: /Next · question/ }).click();
 
-  // Wrap after clip 1 -> no LLM, so straight to the hook.
-  await page.getByRole("button", { name: "Wrap it" }).click();
-  await expect(page.getByTestId("cue")).toHaveText("In one sentence, tell me the wildest part of that story.");
-  await recordTake(page, 2000);
-  await page.getByRole("button", { name: "Done" }).click();
+  for (let i = 0; i < 5; i++) {
+    await expect(page.getByTestId("cue")).toHaveText(qTexts[i]);
+    await recordTake(page, 1200);
+    // Short answer -> nudge shows once.
+    if (i === 0) {
+      await page.getByRole("button", { name: "Add to it" }).click();
+      await recordTake(page, 1000);
+      await page.getByRole("button", { name: /Next · question/ }).click();
+    } else {
+      await page.getByRole("button", { name: i < 4 ? "Next" : "Finish", exact: true }).click();
+    }
+  }
 
-  // Captions: no Whisper key. Fill them by hand.
   await expect(page.getByRole("heading", { name: "Check your words." })).toBeVisible({ timeout: 20_000 });
   const boxes = page.locator("textarea");
-  await expect(boxes).toHaveCount(3);
-  await boxes.nth(0).fill("He said we lost the deal. I said wait.");
-  await boxes.nth(1).fill("I called him back the same day.");
-  await boxes.nth(2).fill("Owner hung up on me twice and still signed.");
+  await expect(boxes).toHaveCount(7); // intro + Q1 (2 takes) + Q2-Q5
+  await boxes.nth(0).fill("Hey, I'm Collin West. I've been at Valon Marqs for 2 days.");
+  await boxes.nth(1).fill("He said we lost the deal. I said wait.");
+  await boxes.nth(3).fill("She said she already had a guy. I asked how fast he calls back.");
   await page.getByTestId("captions-next").click();
 
-  // Review: proof card renders, then burn the video.
   await expect(page.getByAltText("Proof card preview")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("$5,082").first()).toBeVisible();
+  await expect(page.getByTestId("cut")).toContainText("Q5");
   await page.getByTestId("make").click();
-  await expect(page.getByTestId("final-video")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("final-video")).toBeVisible({ timeout: 90_000 });
   await expect(page.getByTestId("saved")).toHaveText("Saved to the playbook", { timeout: 15_000 });
-
   const size = await page.getByTestId("final-video").evaluate(async (v: HTMLVideoElement) => (await (await fetch(v.src)).blob()).size);
-  expect(size).toBeGreaterThan(20_000);
+  expect(size).toBeGreaterThan(50_000);
 
-  // Admin sees it, with segments and transcript.
+  // One short.
+  await page.getByTestId("short-make-1").click();
+  await expect(page.getByTestId("short-share-1")).toBeVisible({ timeout: 60_000 });
+
+  // Admin: 7 segments, playbook rows by question.
   await page.goto("/admin");
   await page.getByLabel("Password").fill("e2e-pass");
   await page.getByRole("button", { name: "Enter" }).click();
   const row = page.getByTestId("subs").locator("details", { hasText: "E2e Collin West" }).first();
-  await expect(row).toBeVisible();
   await expect(row).toContainText("$5,082");
   await row.locator("summary").click();
-  await expect(row).toContainText("Owner hung up on me twice and still signed.");
-  await expect(row).toContainText("hook");
+  await expect(row).toContainText("7 clips");
+  await expect(row).toContainText("I've been at Valon Marqs for 2 days.");
 
-  const csv = await page.request.get("/api/admin/export?kind=submissions&format=csv");
-  expect(csv.ok()).toBe(true);
-  expect(await csv.text()).toContain("E2e Collin West");
-  const jsonl = await page.request.get("/api/admin/export?kind=playbook");
-  expect(await jsonl.text()).toContain("He said we lost the deal. I said wait.");
+  const csv = await (await page.request.get("/api/admin/export?kind=playbook&format=csv")).text();
+  expect(csv).toContain("He said we lost the deal. I said wait.");
+  expect(csv).toContain(qTexts[0].replace(/"/g, '""').slice(0, 30));
+  expect(csv).not.toContain("I've been at Valon Marqs for 2 days."); // intro isn't playbook data
 });
 
-test("upload fallback: pick a file, caption it, render it, saved", async ({ page }) => {
+test("upload fallback: one file becomes opener + video + proof card", async ({ page }) => {
   await info(page, "e2e uploader", "2.5k");
   await page.getByTestId("upload").setInputFiles(path.join(__dirname, "../fixtures/upload.mp4"));
   await expect(page.getByRole("heading", { name: "Check your words." })).toBeVisible({ timeout: 20_000 });

@@ -1,0 +1,280 @@
+@import "tailwindcss";
+
+/* Tokens mirror design-tokens.json (Valon Marqs, checked 2026-12-14). Change them there first. */
+@theme inline {
+  --color-prussian: #011c3a;
+  --color-petal: #e5d3c7;
+  --color-petal-deep: #c4b2a0;
+  --color-bone: #ffffff;
+  --color-pitch: #000000;
+  --color-card-black: #171411;
+  --color-cream: #f5f2ea;
+  --color-proof-red: #e0544c;
+  --color-proof-blue: #3a6bd4;
+  --color-proof-green: #1a6b3a;
+  --font-heading: var(--font-bebas);
+  --font-impact: var(--font-anton);
+  --font-body: var(--font-garamond);
+  --font-sans: var(--font-garamond);
+  --radius-none: 0px;
+}
+
+:root {
+  color-scheme: dark;
+  --vm-prussian: #011c3a;
+  --vm-petal: #e5d3c7;
+  --vm-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+html,
+body {
+  background: #011c3a;
+  color: #ffffff;
+  font-family: var(--font-garamond), Garamond, Georgia, serif;
+  font-size: 18px;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+/* Every screen is a phone. dvh tracks mobile browser chrome. */
+.screen {
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: max(env(safe-area-inset-top), 20px) 20px max(env(safe-area-inset-bottom), 20px);
+  position: relative;
+}
+
+.heading {
+  font-family: var(--font-bebas), "Arial Narrow", Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 0.98;
+  font-weight: 400;
+}
+
+.impact {
+  font-family: var(--font-anton), "Arial Narrow", Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  font-weight: 400;
+}
+
+/* Section eyebrow: bold Garamond caps, wide tracking, petal (site `ir`). */
+.eyebrow {
+  font-family: var(--font-garamond), Georgia, serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+  font-size: 12px;
+  color: #e5d3c7;
+}
+
+.micro {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.italic-sub {
+  font-family: var(--font-garamond), Georgia, serif;
+  font-style: italic;
+}
+
+/* Background photo treatment from the site: grayscale, dark, navy wash on top. */
+.vm-photo {
+  filter: grayscale(1) brightness(0.55) contrast(1.05);
+}
+
+/* Tap blocks. The site uses a spear link; one-handed phone use needs a 64px block.
+   Square corners, Bebas caps, spearhead glyph. */
+.btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7em;
+  width: 100%;
+  min-height: 64px;
+  border-radius: 0;
+  font-family: var(--font-bebas), "Arial Narrow", Impact, sans-serif;
+  text-transform: uppercase;
+  font-size: 22px;
+  letter-spacing: 0.2em;
+  transition: transform 160ms var(--vm-ease), opacity 160ms ease, background 160ms ease;
+  user-select: none;
+  touch-action: manipulation;
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.btn:disabled {
+  opacity: 0.3;
+}
+.btn-primary {
+  background: #e5d3c7;
+  color: #011c3a;
+}
+.btn-primary:active {
+  background: #c4b2a0;
+}
+.btn-ghost {
+  background: transparent;
+  color: #e5d3c7;
+  border: 1px solid rgba(229, 211, 199, 0.4);
+}
+.btn-quiet {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  min-height: 48px;
+  font-size: 16px;
+}
+
+/* Multiple-choice answer: card on navy, petal hairline, square. */
+.chip {
+  position: relative;
+  min-height: 60px;
+  border-radius: 0;
+  border: 1px solid rgba(229, 211, 199, 0.22);
+  background: rgba(0, 0, 0, 0.22);
+  padding: 14px 18px;
+  text-align: left;
+  font-family: var(--font-garamond), Georgia, serif;
+  font-weight: 600;
+  font-size: 19px;
+  color: #ffffff;
+  transition: transform 120ms var(--vm-ease), background 160ms ease, border-color 160ms ease;
+  touch-action: manipulation;
+}
+.chip:active {
+  transform: scale(0.985);
+}
+.chip[data-on="true"] {
+  background: rgba(229, 211, 199, 0.14);
+  border-color: #e5d3c7;
+  color: #ffffff;
+}
+
+.field {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(229, 211, 199, 0.4);
+  color: #ffffff;
+  font-family: var(--font-garamond), Georgia, serif;
+  font-size: 24px;
+  font-weight: 600;
+  padding: 10px 0;
+  outline: none;
+  border-radius: 0;
+}
+.field:focus {
+  border-color: #e5d3c7;
+}
+.field::placeholder {
+  color: rgba(255, 255, 255, 0.32);
+  font-weight: 400;
+  font-style: italic;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Corner brackets (site `zl`): 16px petal L's on card corners. */
+.brackets::before,
+.brackets::after,
+.brackets > .bk-b::before,
+.brackets > .bk-b::after {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+.brackets::before {
+  top: 0;
+  left: 0;
+  border-top: 2px solid #e5d3c7;
+  border-left: 2px solid #e5d3c7;
+}
+.brackets::after {
+  top: 0;
+  right: 0;
+  border-top: 2px solid #e5d3c7;
+  border-right: 2px solid #e5d3c7;
+}
+.brackets > .bk-b::before {
+  bottom: 0;
+  left: 0;
+  border-bottom: 2px solid #e5d3c7;
+  border-left: 2px solid #e5d3c7;
+}
+.brackets > .bk-b::after {
+  bottom: 0;
+  right: 0;
+  border-bottom: 2px solid #e5d3c7;
+  border-right: 2px solid #e5d3c7;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+.pulse-ring {
+  animation: pulse-ring 1.3s var(--vm-ease) infinite;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.rise {
+  animation: rise 600ms var(--vm-ease) both;
+}
+.rise-2 {
+  animation-delay: 120ms;
+}
+.rise-3 {
+  animation-delay: 240ms;
+}
+
+@keyframes petal-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+.eyebrow-pulse {
+  animation: petal-pulse 3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .pulse-ring,
+  .eyebrow-pulse {
+    animation: none;
+  }
+}

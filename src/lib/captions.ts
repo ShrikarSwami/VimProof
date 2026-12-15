@@ -1,12 +1,12 @@
 // Caption timing helpers. Shared by the renderer (client) and tests.
 import type { Word } from "./types";
 
-/** No real timestamps (browser speech / typed captions): spread words across the clip by length. */
+/** Only for manually entered words without recognition times. */
 export function estimateWords(text: string, durationSec: number): Word[] {
   const tokens = text.split(/\s+/).map((t) => t.trim()).filter(Boolean);
   if (!tokens.length || durationSec <= 0) return [];
   const lead = Math.min(0.3, durationSec * 0.05);
-  const usable = Math.max(0.1, durationSec - lead - 0.2);
+  const usable = durationSec - lead - Math.min(0.2, durationSec * 0.1);
   const weights = tokens.map((t) => Math.max(2, t.replace(/[^\w]/g, "").length) + 1.5);
   const total = weights.reduce((a, b) => a + b, 0);
   let t = lead;
@@ -18,13 +18,32 @@ export function estimateWords(text: string, durationSec: number): Word[] {
   });
 }
 
-/** Keep Whisper timings when the edited text has the same words; otherwise re-estimate. */
+/** Keep the original time anchors around an edit. Never retime from an intermediate keystroke. */
 export function retime(original: Word[], editedText: string, durationSec: number): Word[] {
   const edited = editedText.split(/\s+/).filter(Boolean);
-  if (edited.length === original.length && original.length > 0) {
+  if (!original.length) return estimateWords(editedText, durationSec);
+  if (edited.length === original.length) {
     return original.map((w, i) => ({ ...w, w: edited[i] }));
   }
-  return estimateWords(editedText, durationSec);
+  const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const limit = Math.min(edited.length, original.length);
+  let left = 0, right = 0;
+  while (left < limit && key(original[left].w) === key(edited[left])) left++;
+  while (left + right < limit && key(original.at(-1 - right)!.w) === key(edited.at(-1 - right)!)) right++;
+  const before = original.slice(0, left).map((w, i) => ({ ...w, w: edited[i] }));
+  const after = original.slice(original.length - right).map((w, i) => ({ ...w, w: edited[edited.length - right + i] }));
+  const extra = edited.slice(left, edited.length - right);
+  if (!extra.length) return [...before, ...after];
+  const prev = before.at(-1);
+  const end = after[0]?.s ?? durationSec;
+  // If there is no pause, split the adjacent word instead of shifting later ones.
+  if (prev && end - prev.e < 0.05) prev.e = (prev.s + end) / 2;
+  else if (!prev && after.length && end < 0.05) {
+    after[0].s = after[0].e / 2;
+  }
+  const start = prev?.e ?? 0;
+  const added = estimateWords(extra.join(" "), (after[0]?.s ?? durationSec) - start);
+  return [...before, ...added.map(({ w, s, e }) => ({ w, s: s + start, e: e + start })), ...after];
 }
 
 export type CaptionPage = { words: Word[]; s: number; e: number };
@@ -60,7 +79,7 @@ export function pageAt(pages: CaptionPage[], t: number): CaptionPage | null {
   // Latest page that has started wins, so a held page never covers the next one.
   let hit: CaptionPage | null = null;
   for (const p of pages) {
-    if (p.s - 0.05 > t) break;
+    if (p.s > t) break;
     hit = p;
   }
   return hit && t <= hit.e + 0.15 ? hit : null;

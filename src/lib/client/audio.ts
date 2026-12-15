@@ -1,39 +1,31 @@
 "use client";
-// Pull speech out of a video blob for Whisper: decode -> 16kHz mono -> WAV chunks under Vercel's body cap.
+// The recognizer sees the same clip-local clock as the video encoder.
 import type { Word } from "../types";
 
 const SAMPLE_RATE = 16_000;
 const CHUNK_SEC = 90; // 90s * 16k * 2 bytes = 2.9MB per WAV, under the 4.5MB function limit
 
-let ctx: AudioContext | null = null;
-function audioCtx(): AudioContext {
-  if (!ctx) {
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    ctx = new AC();
+async function speechAudio(blob: Blob) {
+  const { openClip, clipAudio } = await import("./encode");
+  const clip = await openClip(blob);
+  try {
+    const durationSec = clip.duration;
+    if (!clip.audio) return { durationSec, samples: new Float32Array() };
+    const length = Math.ceil(durationSec * SAMPLE_RATE);
+    if (await clip.audio.canDecode()) {
+      const audio = await clipAudio(clip, SAMPLE_RATE, length);
+      return { durationSec, samples: audio.getChannelData(0) };
+    }
+    // Older Safari has Web Audio but no AudioDecoder. Preserve the track lead-in.
+    const context = new OfflineAudioContext(1, length, SAMPLE_RATE);
+    const source = context.createBufferSource();
+    source.buffer = await context.decodeAudioData(await blob.arrayBuffer());
+    source.connect(context.destination);
+    source.start(Math.max(0, (await clip.audio.getFirstTimestamp()) - clip.start));
+    return { durationSec, samples: (await context.startRendering()).getChannelData(0) };
+  } finally {
+    clip.input.dispose();
   }
-  return ctx;
-}
-
-export async function decodeAudio(blob: Blob): Promise<AudioBuffer> {
-  const buf = await blob.arrayBuffer();
-  const ac = audioCtx();
-  return await new Promise<AudioBuffer>((resolve, reject) => {
-    // Callback form: older Safari doesn't return a promise.
-    const p = ac.decodeAudioData(buf, resolve, reject);
-    if (p && typeof (p as Promise<AudioBuffer>).then === "function") (p as Promise<AudioBuffer>).then(resolve, reject);
-  });
-}
-
-async function toMono16k(buffer: AudioBuffer): Promise<Float32Array> {
-  const frames = Math.ceil(buffer.duration * SAMPLE_RATE);
-  const OAC = window.OfflineAudioContext || (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
-  const off = new OAC(1, Math.max(1, frames), SAMPLE_RATE);
-  const src = off.createBufferSource();
-  src.buffer = buffer;
-  src.connect(off.destination);
-  src.start();
-  const rendered = await off.startRendering();
-  return rendered.getChannelData(0);
 }
 
 function encodeWav(samples: Float32Array): Blob {
@@ -67,28 +59,36 @@ async function postChunk(file: Blob, name: string): Promise<{ text: string; word
   return res.json();
 }
 
-/** Whisper path. Throws if the server can't transcribe, so the caller can fall back. */
-export async function transcribeVideo(blob: Blob): Promise<{ text: string; words: Word[] }> {
-  let samples: Float32Array | null = null;
-  try {
-    samples = await toMono16k(await decodeAudio(blob));
-  } catch {
-    samples = null;
-  }
-  if (!samples) {
-    if (blob.size > 4 * 1024 * 1024) throw new Error("can't decode audio and file is too big to send");
-    return postChunk(blob, blob.type.includes("webm") ? "clip.webm" : "clip.mp4");
-  }
+async function whisper(samples: Float32Array) {
   const per = CHUNK_SEC * SAMPLE_RATE;
   const texts: string[] = [];
   const words: Word[] = [];
   for (let start = 0, i = 0; start < samples.length; start += per, i++) {
     const part = samples.subarray(start, Math.min(samples.length, start + per));
-    if (part.length < SAMPLE_RATE * 0.5) break;
     const out = await postChunk(encodeWav(part), `clip-${i}.wav`);
     const offset = start / SAMPLE_RATE;
     texts.push(out.text);
     words.push(...out.words.map((w) => ({ ...w, s: w.s + offset, e: w.e + offset })));
   }
   return { text: texts.join(" ").trim(), words };
+}
+
+export async function transcribeVideo(blob: Blob, useWhisper: boolean) {
+  const { samples, durationSec } = await speechAudio(blob);
+  if (samples.length && useWhisper) {
+    try {
+      const result = await whisper(samples);
+      if (result.words.length) return { ...result, durationSec, source: "whisper" as const };
+    } catch {
+      // Recover on-device if the server cannot provide word times.
+    }
+  }
+  const { localWords } = await import("./speech");
+  const words = samples.length ? await localWords(samples, SAMPLE_RATE).catch(() => []) : [];
+  return {
+    durationSec,
+    words,
+    text: words.map((word) => word.w).join(" "),
+    source: words.length ? "browser" as const : "manual" as const,
+  };
 }

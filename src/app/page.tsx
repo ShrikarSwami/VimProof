@@ -15,7 +15,7 @@ export default function Home() {
 
         <section className="mt-auto pb-6">
           <Eyebrow className="eyebrow-pulse rise">Built for what&rsquo;s next.</Eyebrow>
-          <h1 className="heading rise rise-2 mt-4 text-[64px]">
+          <h1 className="heading rise rise-2 mt-4 text-[clamp(38px,12.8vw,64px)]">
             Earn your
             <br />
             <span className="text-petal">seat.</span>

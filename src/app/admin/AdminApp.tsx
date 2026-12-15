@@ -153,7 +153,7 @@ export default function AdminApp() {
           subs.map((s) => (
             <details key={s.id} className="border border-petal/20 bg-black/20">
               <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-4 gap-y-1 p-4">
-                <span className="impact text-[26px] text-petal">{formatMoney(s.amountCents)}</span>
+                <span className="impact text-[clamp(16px,5.2vw,26px)] text-petal">{formatMoney(s.amountCents)}</span>
                 <span className="text-[19px] font-semibold">{s.name}</span>
                 <span className="micro text-white/50">{s.timeframe}</span>
                 <span className="micro ml-auto text-white/50">
@@ -237,7 +237,7 @@ function Pill({ ok, label }: { ok: boolean; label: string }) {
 function Stat({ value, label }: { value: number; label: string }) {
   return (
     <div className="border border-petal/20 bg-black/20 p-4">
-      <p className="impact text-[40px] text-petal">{value}</p>
+      <p className="impact text-[clamp(24px,8vw,40px)] text-petal">{value}</p>
       <p className="micro mt-1 text-white/55">{label}</p>
     </div>
   );

@@ -333,7 +333,7 @@ export default function ProofFlow() {
           {device === "laptop" && laptopChoice !== "here" && <PhoneNudge open={laptopChoice === "phone"} onPhone={() => setLaptopChoice("phone")} onHere={() => setLaptopChoice("here")} />}
           <div className="rise mt-6">
             <Eyebrow>Proof of work</Eyebrow>
-            <h1 className="heading mt-3 text-[52px]">What hit the account?</h1>
+            <h1 className="heading mt-3 text-[clamp(31px,10.4vw,52px)]">What hit the account?</h1>
           </div>
           <form
             className="mt-8 flex flex-1 flex-col"
@@ -355,10 +355,10 @@ export default function ProofFlow() {
               Amount
             </label>
             <div className="mt-1 flex items-baseline border-b border-petal/40 focus-within:border-petal">
-              <span className="impact text-[56px] text-petal">$</span>
+              <span className="impact text-[clamp(34px,11.2vw,56px)] text-petal">$</span>
               <input
                 id="amount"
-                className="impact w-full bg-transparent py-1 text-[72px] text-petal outline-none placeholder:text-petal/25"
+                className="impact w-full bg-transparent py-1 text-[clamp(43px,14.4vw,72px)] text-petal outline-none placeholder:text-petal/25"
                 value={amountText}
                 onChange={(e) => setAmountText(e.target.value.replace(/[^\d.,kKmM]/g, ""))}
                 onBlur={() => amountCents && setAmountText((amountCents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 }))}
@@ -395,7 +395,7 @@ export default function ProofFlow() {
           <TopBar onBack={() => setPhase("info")} right={<Wordmark className="h-7" />} />
           <div className="rise mt-6 flex flex-1 flex-col">
             <Eyebrow>Congrats, {cleanName(name).split(" ")[0]}</Eyebrow>
-            <h1 className="heading mt-3 text-[46px]">Six short clips. Then we cut it.</h1>
+            <h1 className="heading mt-3 text-[clamp(28px,9.2vw,46px)]">Six short clips. Then we cut it.</h1>
             <p className="italic-sub mt-2 text-[18px] text-white/70">One intro, then your five questions. About 20 seconds each.</p>
             <Hairline className="my-6" />
             <ol className="flex flex-col gap-4" data-testid="plan">
@@ -435,7 +435,7 @@ export default function ProofFlow() {
           <TopBar onBack={() => setPhase("plan")} />
           <div className="mt-10 flex flex-1 flex-col">
             <Eyebrow>{blocked === "denied" ? "Camera blocked" : "Camera unavailable"}</Eyebrow>
-            <h1 className="heading mt-4 text-[44px]">{blocked === "denied" ? "Let it see you." : "This browser can't record."}</h1>
+            <h1 className="heading mt-4 text-[clamp(26px,8.8vw,44px)]">{blocked === "denied" ? "Let it see you." : "This browser can't record."}</h1>
             {blocked === "denied" ? (
               <div className="mt-4 flex flex-col gap-3 text-[18px] text-white/75">
                 <p>
@@ -487,8 +487,8 @@ export default function ProofFlow() {
               </div>
             </div>
             <div className="flex flex-1 flex-col">
-              <p className="heading text-[26px]">Congrats, {card?.name.split(" ")[0]}</p>
-              <p className="impact text-[34px]" style={{ color: ACCENT_TEXT[accent] }}>
+              <p className="heading text-[clamp(16px,5.2vw,26px)]">Congrats, {card?.name.split(" ")[0]}</p>
+              <p className="impact text-[clamp(20px,6.8vw,34px)]" style={{ color: ACCENT_TEXT[accent] }}>
                 {card?.amount}
               </p>
               <p className="micro mt-1 text-white/50">{card?.period}</p>
@@ -545,7 +545,7 @@ export default function ProofFlow() {
         <div className="flex flex-1 flex-col items-center justify-center text-center">
           <EditingArt className="mb-7 w-4/5 max-w-[264px]" />
           <Eyebrow>Cutting your video</Eyebrow>
-          <p className="impact mt-4 text-[64px] text-petal">{Math.round(progress * 100)}%</p>
+          <p className="impact mt-4 text-[clamp(38px,12.8vw,64px)] text-petal">{Math.round(progress * 100)}%</p>
           <Progress value={progress} className="mt-4" />
           <p className="italic-sub mt-4 text-white/60">Keep this screen open until your video is ready.</p>
         </div>
@@ -555,7 +555,7 @@ export default function ProofFlow() {
         <>
           <TopBar right={<Wordmark className="h-7" />} />
           <Eyebrow className="mt-4">{result ? "Ready to post" : "Proof card ready"}</Eyebrow>
-          <h1 className="heading mt-3 text-[48px]">Earn your seat.</h1>
+          <h1 className="heading mt-3 text-[clamp(29px,9.6vw,48px)]">Earn your seat.</h1>
           <div className="mx-auto mt-5 aspect-[9/16] w-[72%] bg-card-black">
             {resultUrl ? (
               <video src={resultUrl} className="h-full w-full object-cover" controls playsInline data-testid="final-video" />
@@ -667,7 +667,7 @@ function Captions(props: {
     <>
       <TopBar onBack={props.onBack} right={<Wordmark className="h-7" />} />
       <Eyebrow className="mt-4">Captions</Eyebrow>
-      <h1 className="heading mt-3 text-[44px]">{busy ? "Writing it down…" : "Check your words."}</h1>
+      <h1 className="heading mt-3 text-[clamp(26px,8.8vw,44px)]">{busy ? "Writing it down…" : "Check your words."}</h1>
       <p className="italic-sub mt-2 text-white/60">{busy ? "Give it a few seconds." : how}</p>
       {busy && (
         <>

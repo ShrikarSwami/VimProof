@@ -149,7 +149,7 @@ export default function QuizFlow() {
           </header>
           <div className="mt-auto">
             <Eyebrow className="rise eyebrow-pulse">Free · 20 taps · 2 minutes</Eyebrow>
-            <h1 className="heading rise rise-2 mt-4 text-[60px]">
+            <h1 className="heading rise rise-2 mt-4 text-[clamp(36px,12vw,60px)]">
               Find the leak.
               <br />
               <span className="text-petal">Fix it first.</span>
@@ -177,11 +177,11 @@ export default function QuizFlow() {
       {phase === "audience" && (
         <div className="rise mt-8 flex flex-1 flex-col">
           <Eyebrow>First</Eyebrow>
-          <h1 className="heading mt-3 text-[48px]">Which one are you?</h1>
+          <h1 className="heading mt-3 text-[clamp(29px,9.6vw,48px)]">Which one are you?</h1>
           <div className="mt-8 flex flex-col gap-3">
             {AUDIENCES.map((a) => (
               <button key={a.id} type="button" className="chip py-5" data-on={audience === a.id} onClick={() => pickAudience(a.id)} data-testid={`aud-${a.id}`}>
-                <span className="heading block text-[28px]">{a.label}</span>
+                <span className="heading block text-[clamp(17px,5.6vw,28px)]">{a.label}</span>
                 <span className="italic-sub mt-1 block text-[16px] font-normal text-white/60">{a.line}</span>
               </button>
             ))}
@@ -191,7 +191,7 @@ export default function QuizFlow() {
 
       {phase === "q" && q && (
         <div key={q.id} className="rise mt-8 flex flex-1 flex-col">
-          <h1 className="heading text-[42px]" data-testid="quiz-q">
+          <h1 className="heading text-[clamp(25px,8.4vw,42px)]" data-testid="quiz-q">
             {q.q}
           </h1>
           {q.sub && <p className="italic-sub mt-2 text-[17px] text-white/60">{q.sub}</p>}
@@ -220,10 +220,10 @@ export default function QuizFlow() {
         <div className="rise mt-8 flex flex-1 flex-col">
           <Eyebrow>Your read</Eyebrow>
           <p className="heading mt-3 text-[22px] text-white/70">{preview.stage}</p>
-          <p className="impact mt-2 text-[64px] leading-none text-petal">{preview.stat.value}</p>
+          <p className="impact mt-2 text-[clamp(38px,12.8vw,64px)] leading-none text-petal">{preview.stat.value}</p>
           <p className="italic-sub mt-2 text-[18px] text-white/75">{preview.stat.label}</p>
           <Hairline className="my-7" />
-          <h2 className="heading text-[32px]">Your 3-step roadmap is ready.</h2>
+          <h2 className="heading text-[clamp(19px,6.4vw,32px)]">Your 3-step roadmap is ready.</h2>
           <p className="mt-2 text-[17px] text-white/65">Where should it go? The full plan opens right after.</p>
 
           <form
@@ -265,14 +265,14 @@ function RoadmapView({ r, name, bookingUrl }: { r: Roadmap; name: string; bookin
       <p className="impact rise rise-2 mt-1 text-[clamp(52px,17vw,84px)] leading-none text-petal">{r.stat.value}</p>
       <p className="italic-sub rise rise-2 mt-2 text-[18px] text-white/75">{r.stat.label}</p>
 
-      <h1 className="heading rise rise-3 mt-8 text-[44px]">{r.headline}</h1>
+      <h1 className="heading rise rise-3 mt-8 text-[clamp(26px,8.8vw,44px)]">{r.headline}</h1>
       <p className="rise rise-3 mt-3 text-[19px] leading-relaxed text-white/85">{r.diagnosis}</p>
 
       <div className="mt-8 flex flex-col">
         {r.steps.map((s, i) => (
           <div key={i} className="border-t border-petal/25 py-5">
             <p className="eyebrow">{s.when}</p>
-            <p className="heading mt-2 text-[28px]">{s.title}</p>
+            <p className="heading mt-2 text-[clamp(17px,5.6vw,28px)]">{s.title}</p>
             <p className="mt-1 text-[17px] text-white/75">{s.detail}</p>
           </div>
         ))}

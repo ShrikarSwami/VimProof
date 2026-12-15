@@ -89,13 +89,30 @@ test("6 clips: intro + 5 questions, captions, full cut, a short, saved, in admin
 
 test("upload fallback: one file becomes opener + video + proof card", async ({ page }) => {
   await info(page, "e2e uploader", "2.5k");
+  // Hold the local model request so we can inspect the pending caption state.
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => { resume = resolve; });
+  await page.route("**/speech/*.zip", async (route) => {
+    await pending;
+    await route.continue();
+  });
   await page.getByTestId("upload").setInputFiles(path.join(__dirname, "../fixtures/upload.mp4"));
+  const art = page.getByTestId("editing-art");
+  await expect(art).toBeVisible();
+  const motions = () => art.evaluate((svg) => svg.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
+  await expect.poll(motions).toBeGreaterThan(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(motions).toBe(0);
+  resume();
   await expect(page.getByRole("heading", { name: "Check your words." })).toBeVisible({ timeout: 20_000 });
   await page.locator("textarea").first().fill("Uploaded from the camera roll.");
   await page.getByTestId("captions-next").click();
   await expect(page.getByText("$2,500").first()).toBeVisible();
   await page.getByTestId("make").click();
+  await expect(art).toBeVisible();
+  await expect(page.getByRole("progressbar")).toBeVisible();
   await expect(page.getByTestId("final-video")).toBeVisible({ timeout: 60_000 });
+  await expect(art).toHaveCount(0);
   await expect(page.getByTestId("saved")).toHaveText("Saved to the playbook", { timeout: 15_000 });
 });
 

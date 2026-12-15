@@ -1,0 +1,55 @@
+.art {
+  --loop: 3.8s;
+  color: #fafafa;
+  height: auto;
+  flex: none;
+}
+.reel {
+  transform-origin: 58px 74px;
+  animation: spin var(--loop) linear infinite;
+}
+.slate {
+  transform-origin: 90px 51px;
+  transform: rotate(-16deg);
+  animation: clap var(--loop) ease-in-out infinite;
+}
+.snap {
+  opacity: 0;
+  animation: snap var(--loop) linear infinite;
+}
+.snip {
+  transform-origin: 0 0;
+  animation: cut var(--loop) ease-in-out infinite;
+}
+.cursor {
+  transform: translateX(89px);
+  animation: scrub var(--loop) var(--vm-ease) infinite;
+}
+@keyframes spin {
+  to { transform: rotate(1turn); }
+}
+@keyframes clap {
+  0%, 100% { transform: rotate(-16deg); }
+  12% { transform: rotate(-24deg); }
+  17%, 53% { transform: rotate(0deg); }
+  75% { transform: rotate(-16deg); }
+}
+@keyframes snap {
+  16%, 27% { opacity: 0; }
+  17%, 20% { opacity: 1; }
+}
+@keyframes scrub {
+  0%, 16%, 100% { transform: translateX(0); }
+  45%, 57% { transform: translateX(89px); }
+  75%, 81% { transform: translateX(163px); }
+}
+@keyframes cut {
+  0%, 41%, 57%, 68%, 85%, 100% { transform: rotate(0); }
+  48%, 51%, 76%, 79% { transform: rotate(-21deg); }
+}
+.art[data-paused="true"] * {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .art * { animation: none; }
+}

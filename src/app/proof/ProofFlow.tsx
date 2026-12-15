@@ -13,6 +13,7 @@ import { transcribeVideo } from "@/lib/client/audio";
 import { releaseSpeech } from "@/lib/client/speech";
 import { ACCENTS, ACCENT_TEXT, proofCardPng, type Accent, type CardData } from "@/lib/client/proofcard";
 import { fullCut, primeAudio, renderTimeline, shortCut, timelineSec, type CutAnswer, type RenderResult, type RenderTake } from "@/lib/client/render";
+import EditingArt from "./EditingArt";
 import Recorder, { type RecordedTake } from "./Recorder";
 import { clipLabel, type ClientConfig, type ClientTake } from "./types";
 
@@ -542,7 +543,8 @@ export default function ProofFlow() {
 
       {phase === "render" && (
         <div className="flex flex-1 flex-col items-center justify-center text-center">
-          <Eyebrow className="eyebrow-pulse">Cutting your video</Eyebrow>
+          <EditingArt className="mb-7 w-4/5 max-w-[264px]" />
+          <Eyebrow>Cutting your video</Eyebrow>
           <p className="impact mt-4 text-[64px] text-petal">{Math.round(progress * 100)}%</p>
           <Progress value={progress} className="mt-4" />
           <p className="italic-sub mt-4 text-white/60">Keep this screen open until your video is ready.</p>
@@ -597,7 +599,10 @@ export default function ProofFlow() {
                       </p>
                       <div className="mt-2 flex items-center gap-3">
                         {st.status === "rendering" ? (
-                          <Progress value={st.progress} />
+                          <>
+                            <EditingArt className="w-20" />
+                            <Progress value={st.progress} />
+                          </>
                         ) : st.status === "ready" && st.result ? (
                           <button type="button" className="micro border border-petal px-3 py-2 text-petal" onClick={() => void share(st.result!, `-q${a.n}`)} data-testid={`short-share-${a.n}`}>
                             Share short
@@ -664,7 +669,12 @@ function Captions(props: {
       <Eyebrow className="mt-4">Captions</Eyebrow>
       <h1 className="heading mt-3 text-[44px]">{busy ? "Writing it down…" : "Check your words."}</h1>
       <p className="italic-sub mt-2 text-white/60">{busy ? "Give it a few seconds." : how}</p>
-      {busy && <Progress value={takes.filter((t) => t.status === "done").length / Math.max(1, takes.length)} className="mt-4" />}
+      {busy && (
+        <>
+          <EditingArt className="mx-auto mt-4 w-40" />
+          <Progress value={takes.filter((t) => t.status === "done").length / Math.max(1, takes.length)} className="mt-4" />
+        </>
+      )}
       <div className="mt-6 flex flex-col gap-5">
         {takes.map((t) => (
           <div key={t.id}>

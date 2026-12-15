@@ -2,6 +2,8 @@
 
 Proof-of-work videos for Valon Marqs salespeople, without the manual editing. Plus a lead-magnet quiz for the story link.
 
+**Production: https://vim-proof.vercel.app** (Vercel project `vim-proof`). Every push to `main` deploys there, so run `npm run check` and `npm run build` before pushing.
+
 ## Required reading before building anything Valon Marqs related
 
 1. **[DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md)**: colors, type, layout, proof card anatomy, copy voice. Every claim is tagged observed or inferred.
@@ -15,7 +17,7 @@ These override the palette in `UI_SPEC.md`, which was partly wrong (see the note
 | Route | What it does |
 |---|---|
 | `/` | Home: two doors, post your proof or get your roadmap. |
-| `/proof` | VimProof. Name + amount + timeframe (typed, demo only), then 6 short clips: an intro (15s cap) and 5 questions (45s cap each). Each rep gets a different 5 from a 24-question bank. The phone cuts it: PROOF OF WORK, CONGRATS {NAME} + the amount, the intro, then a title card before each answer, captions and slow push-ins on every clip, proof card at the end. Then one short per answer (under 60s) for stories. Share sheet or download. The 5 answers save as playbook data. |
+| `/proof` | VimProof. Name + amount + timeframe (typed, demo only), then 6 short clips: an intro (15s cap) and 5 questions (45s cap each). Each rep gets a different 5 from a 24-question bank. The phone cuts it: PROOF OF WORK, CONGRATS {NAME} + the amount, the intro, then a title card before each answer, captions and slow push-ins on every clip, proof card at the end. Then one short per answer (under 60s) for stories. Share sheet or download. The 5 answers save as playbook data. Works on a laptop too: a "best on your phone" nudge with a QR code (skippable), the whole webcam frame with the 9:16 part that survives marked, and a one-time "keep your face inside the lines" warning. The render center-crops to 9:16. Each submission is tagged phone or laptop. |
 | `/quiz` | Lead magnet. Audience pick (business owner / seller moving into AI / learning sales), 19 tap questions per branch, the stage + big number as a teaser, then name + phone or email before the full roadmap. Every answer is saved as it's tapped, so drop-offs are still data. |
 | `/admin` | Password-protected. Proof submissions and leads, search, CSV/JSON export, and a playbook export as CSV or JSONL (one row per answer: rep, question, answer, seconds). |
 
@@ -47,33 +49,41 @@ npm run check
 npm run build && npm run e2e
 ```
 
-`check` runs types, lint and unit tests. `e2e` drives your installed Google Chrome (fake camera, phone viewport) through both funnels and verifies the records land in admin. It blanks every API key, so it tests the fallbacks and costs nothing.
+`check` runs types, lint and unit tests. `e2e` drives your installed Google Chrome (fake camera; phone viewport, plus one laptop run) through both funnels and verifies the records land in admin. It blanks every API key, so it tests the fallbacks and costs nothing.
+
+Against production instead (the admin checks need `ADMIN_PASSWORD` set in Vercel to pass):
+
+```bash
+E2E_BASE_URL=https://vim-proof.vercel.app npx playwright test proof quiz
+```
 
 ## Deploy to Vercel
 
-1. Push this repo to GitHub (done: `main`).
-2. vercel.com → Add New → Project → import the repo. Framework: Next.js (auto). No build settings to change.
-3. Settings → Environment Variables: add at least `ADMIN_PASSWORD`. Add the others below as you get them. Apply to Production and Preview.
-4. Deploy. You get a free `*.vercel.app` URL. Send `/proof` to the team and put `/quiz` in the story link (add `?src=story-dec14` to track which story it came from).
+Done: live at https://vim-proof.vercel.app, deploying from `main`.
+
+1. Settings → Environment Variables: add the vars below in the order listed. Apply to Production and Preview, then redeploy (env changes only apply to new deployments).
+2. Send `https://vim-proof.vercel.app/proof` to the team. Put `https://vim-proof.vercel.app/quiz?src=story-dec14` in the story link (change `src` per story to track which one brought them in).
 5. **Before real data:** set up Supabase (below). Without it, Vercel keeps data in `/tmp`, which is wiped whenever the function goes cold. Admin shows a red warning while that's the case.
 
 ### Supabase (free tier)
 
 1. supabase.com → New project.
-2. SQL Editor → paste `supabase/schema.sql` → Run.
-3. Project Settings → API: copy the Project URL into `SUPABASE_URL` and the `service_role` key into `SUPABASE_SERVICE_ROLE_KEY`. Redeploy.
-
-Schema changed Dec 14 (`submissions.question_ids`, new `answers` table for the playbook). If you ran the old one, rerun `supabase/schema.sql` on a fresh project, or add those by hand.
+2. SQL Editor → New query → paste all of `supabase/schema.sql` → Run. Safe to run again later: it only adds what's missing.
+3. Copy two values into Vercel:
+   - `SUPABASE_URL`: the Project URL, `https://<project-ref>.supabase.co` (Project Settings → Data API, or the Connect button).
+   - `SUPABASE_SERVICE_ROLE_KEY`: Project Settings → API Keys. Use the legacy `service_role` key (Legacy API keys tab) if your project has one, otherwise a secret key (`sb_secret_...`). Never the anon or publishable key: RLS blocks those by design.
+4. Redeploy. `/admin` should show `DB: supabase` in green.
 
 ## Env vars
 
 | Var | Needed? | Where to get it | Without it |
 |---|---|---|---|
-| `ADMIN_PASSWORD` | Yes, in prod | Make one up | `/admin` locked in production. `vimproof` locally. |
-| `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` | Yes, before real use | Supabase → Project Settings → API | Local JSON file. On Vercel: `/tmp`, lost on cold start. |
+| `ADMIN_PASSWORD` | Yes, in prod | Make one up (long; it also signs the admin cookie) | `/admin` locked in production. `vimproof` locally. |
+| `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` | Yes, before real use | Supabase, see above | Local JSON file. On Vercel: `/tmp`, lost on cold start. |
 | `OPENAI_API_KEY` | Recommended | platform.openai.com → API keys (paid, per minute of audio) | Browser speech recognition on Android/desktop Chrome. Typed captions on iPhone. |
 | `NEXT_PUBLIC_BOOKING_URL` | Optional | Your Calendly or similar | Roadmap CTA opens an Instagram DM to @valonmarqs. |
-| `OPENAI_TRANSCRIBE_MODEL`, `DATA_DIR` | No | — | `whisper-1`, `./.data` |
+| `OPENAI_TRANSCRIBE_MODEL` | No | — | `whisper-1` |
+| `DATA_DIR` | Never on Vercel | — | Local file DB folder, `./.data` |
 
 No Anthropic key. Nothing in the app calls an LLM.
 

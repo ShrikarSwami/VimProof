@@ -123,6 +123,37 @@ export async function zoomTo(stream: MediaStream | null, value: number | "min"):
   await stream!.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom } as MediaTrackConstraintSet] }).catch(() => undefined);
 }
 
+/** Zoom levels to offer as buttons, like the iPhone's .5 / 1x / 2 / 3 row. [] if zoom isn't supported. */
+export function zoomStops(range: ZoomRange | null): number[] {
+  if (!range) return [];
+  const stops = [range.min, 1, 2, 3, 5].filter((z) => z >= range.min && z <= range.max).map((z) => Math.round(z * 10) / 10);
+  return [...new Set(stops)].slice(0, 4);
+}
+
+/** "0.5" shows as ".5", and the active stop gets an "x", like the Camera app. */
+export function zoomLabel(z: number, active: boolean): string {
+  const n = z < 1 ? String(z).replace(/^0/, "") : String(z);
+  return active ? `${n}×` : n;
+}
+
+/** A real torch: some back cameras expose it (Android Chrome, some newer Safari). */
+export function hasTorch(stream: MediaStream | null): boolean {
+  const track = stream?.getVideoTracks()[0];
+  const caps = (track?.getCapabilities?.() ?? {}) as { torch?: boolean };
+  return caps.torch === true;
+}
+
+export async function setTorch(stream: MediaStream | null, on: boolean): Promise<boolean> {
+  const track = stream?.getVideoTracks()[0];
+  if (!track) return false;
+  try {
+    await track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function stopStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((t) => t.stop());
 }

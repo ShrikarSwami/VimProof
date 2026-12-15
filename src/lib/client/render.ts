@@ -29,7 +29,7 @@ const S = OUT_W / 1080; // everything is drawn in 1080x1920 units
 const END_CARD_SEC = 2.8;
 const FADE_SEC = 0.3;
 
-export type RenderTake = { blob: Blob; words: Word[]; durationSec: number; fit?: boolean; aspect?: number }; // fit = Full frame
+export type RenderTake = { blob: Blob; words: Word[]; durationSec: number; fit?: boolean; aspect?: number; zoom?: number }; // fit = Full frame; zoom = digital zoom
 
 type Ctx = CanvasRenderingContext2D;
 type Kit = { card: CardData; accent: Accent; fonts: Fonts; assets: CardAssets };
@@ -104,10 +104,11 @@ export function zoomAt(t: number, dur: number, punches: number[]): number {
 
 type Picture = HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas;
 
-function coverDraw(ctx: Ctx, v: Picture, zoom: number) {
+/** `zoom` = the edit's punch-ins (biased toward the face); `dz` = the rep's own digital zoom, centered like the preview. */
+function coverDraw(ctx: Ctx, v: Picture, zoom: number, dz = 1) {
   const vw = "videoWidth" in v ? v.videoWidth : v.width;
   const vh = "videoHeight" in v ? v.videoHeight : v.height;
-  const scale = Math.max(1080 / vw, 1920 / vh) * zoom;
+  const scale = Math.max(1080 / vw, 1920 / vh) * zoom * dz;
   const dw = vw * scale;
   const dh = vh * scale;
   ctx.drawImage(v, (1080 - dw) / 2, (1920 - dh) / 2 - (zoom - 1) * 300, dw, dh); // bias toward the face
@@ -117,7 +118,7 @@ function coverDraw(ctx: Ctx, v: Picture, zoom: number) {
  * Full frame: the whole camera picture, contained, over a blurred, darkened fill of itself.
  * `picture` is either the source (native aspect) or a frame already contained into the output size.
  */
-function fitDraw(ctx: Ctx, v: Picture, zoom: number, aspect?: number) {
+function fitDraw(ctx: Ctx, v: Picture, zoom: number, aspect?: number, dz = 1) {
   const pw = "videoWidth" in v ? v.videoWidth : v.width;
   const ph = "videoHeight" in v ? v.videoHeight : v.height;
   const a = aspect && aspect > 0 ? aspect : pw / ph;
@@ -137,7 +138,7 @@ function fitDraw(ctx: Ctx, v: Picture, zoom: number, aspect?: number) {
     ctx.drawImage(v, sx, sy, sw, sh, (1080 - sw * bg) / 2, (1920 - sh * bg) / 2, sw * bg, sh * bg);
     ctx.globalAlpha = 1;
   }
-  const fg = Math.min(1080 / sw, 1920 / sh) * zoom;
+  const fg = Math.min(1080 / sw, 1920 / sh) * zoom * dz;
   ctx.drawImage(v, sx, sy, sw, sh, (1080 - sw * fg) / 2, (1920 - sh * fg) / 2, sw * fg, sh * fg);
 }
 
@@ -271,8 +272,8 @@ export async function renderTimeline(opts: {
         scene.draw(ctx, t, kit);
         ctx.globalAlpha = 1;
       } else if (picture) {
-        if (scene.take.fit) fitDraw(ctx, picture, zoomAt(t, dur, punches), scene.take.aspect);
-        else coverDraw(ctx, picture, zoomAt(t, dur, punches));
+        if (scene.take.fit) fitDraw(ctx, picture, zoomAt(t, dur, punches), scene.take.aspect, scene.take.zoom);
+        else coverDraw(ctx, picture, zoomAt(t, dur, punches), scene.take.zoom);
         band(ctx, kit);
         captions(ctx, pageAt(pages, t), t, kit);
         footer(ctx, kit);

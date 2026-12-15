@@ -13,6 +13,7 @@ export type ClientTake = {
   durationSec: number;
   fit?: boolean; // "Full frame": whole camera picture, blurred fill behind it, nothing cut
   aspect?: number; // camera width / height
+  zoom?: number; // digital zoom (1 = none), used where the phone has no hardware zoom
   transcript: string;
   words: Word[];
   originalWords?: Word[]; // keep recognition times intact across keystrokes

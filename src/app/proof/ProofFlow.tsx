@@ -40,7 +40,7 @@ function pushList(k: string, vs: string[]) {
   localStorage.setItem(k, JSON.stringify([...list, ...vs.filter((v) => !list.includes(v))]));
 }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "proof";
-const asRender = (t: ClientTake): RenderTake => ({ blob: t.blob, words: t.words, durationSec: t.durationSec, fit: t.fit, aspect: t.aspect });
+const asRender = (t: ClientTake): RenderTake => ({ blob: t.blob, words: t.words, durationSec: t.durationSec, fit: t.fit, aspect: t.aspect, zoom: t.zoom });
 
 /** The edit, from whatever takes exist right now. */
 function buildCut(takes: ClientTake[], set: ProofQuestion[]) {
@@ -157,7 +157,7 @@ export default function ProofFlow() {
     (t: RecordedTake) => {
       updateTakes((ts) => [
         ...ts,
-        { id: t.id, role: t.role, index: t.index, questionId: t.questionId, prompt: t.prompt, blob: t.blob, mime: t.mime, durationSec: t.durationSec, fit: t.fit, aspect: t.aspect, transcript: "", words: [], source: "none", status: "pending" },
+        { id: t.id, role: t.role, index: t.index, questionId: t.questionId, prompt: t.prompt, blob: t.blob, mime: t.mime, durationSec: t.durationSec, fit: t.fit, aspect: t.aspect, zoom: t.zoom, transcript: "", words: [], source: "none", status: "pending" },
       ]);
       transcribe(t.id, t.blob);
     },

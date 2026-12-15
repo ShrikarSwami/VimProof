@@ -27,13 +27,14 @@ import { useWide } from "./useWide";
 
 type Mode = "opening" | "ready" | "recording" | "review";
 
-export type RecordedTake = Take & { id: string; role: SegmentRole; index: number; questionId: string | null; prompt: string; fit: boolean; aspect: number };
+export type RecordedTake = Take & { id: string; role: SegmentRole; index: number; questionId: string | null; prompt: string; fit: boolean; aspect: number; zoom: number };
 
 const mm = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 // Camera controls look like the iPhone Camera app: system font, round glass buttons, white shutter ring.
 const IOS: CSSProperties = { fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif' };
+const DIGITAL_ZOOM: ZoomRange = { min: 1, max: 3, step: 0.1, value: 1 };
 const ROUND = "flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition active:scale-95 active:bg-white/25 disabled:opacity-35";
 
 export default function Studio(props: {
@@ -63,11 +64,13 @@ export default function Studio(props: {
   const [mode, setMode] = useState<Mode>("opening");
   const [stage, setStage] = useState(0); // 0 = intro, 1-5 = questions
   const [elapsed, setElapsed] = useState(0);
-  const [review, setReview] = useState<{ id: string; url: string; sec: number; fit: boolean } | null>(null);
+  const [review, setReview] = useState<{ id: string; url: string; sec: number; fit: boolean; zoom: number } | null>(null);
   const [facing, setFacing] = useState<Facing>("user");
   // Full frame = the whole camera picture, nothing cut. Default on phones; laptops default to the 9:16 crop.
   const [fit, setFit] = useState(props.device === "phone");
   const [zoom, setZoom] = useState<ZoomRange | null>(null);
+  // No hardware zoom (most iPhones in Safari): zoom digitally. The preview scales and the export crops the same.
+  const [digital, setDigital] = useState(false);
   const [muted, setMuted] = useState(false); // review playback, when the browser won't autoplay sound
   // iPhone-style extras. Each one only shows where the phone supports it.
   const [grid, setGrid] = useState(false);
@@ -97,7 +100,9 @@ export default function Studio(props: {
           v.srcObject = stream;
           void v.play().catch(() => undefined);
         }
-        setZoom(zoomRange(stream));
+        const hw = zoomRange(stream);
+        setZoom(hw ?? DIGITAL_ZOOM);
+        setDigital(!hw);
         setTorchCap(hasTorch(stream));
         setTorchOn(false);
         setMode((m) => (m === "opening" ? "ready" : m));
@@ -141,10 +146,11 @@ export default function Studio(props: {
     const id = newId("take");
     const v = liveRef.current;
     const aspect = v?.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 9 / 16;
-    onTake({ ...take, id, role: stage === 0 ? "intro" : "answer", index: stage, questionId: q?.id ?? null, prompt: q ? q.text : INTRO.text, fit, aspect });
-    setReview({ id, url: URL.createObjectURL(take.blob), sec: take.durationSec, fit });
+    const dz = digital && zoom ? zoom.value : 1;
+    onTake({ ...take, id, role: stage === 0 ? "intro" : "answer", index: stage, questionId: q?.id ?? null, prompt: q ? q.text : INTRO.text, fit, aspect, zoom: dz });
+    setReview({ id, url: URL.createObjectURL(take.blob), sec: take.durationSec, fit, zoom: dz });
     setMode("review");
-  }, [stage, q, onTake, fit]);
+  }, [stage, q, onTake, fit, digital, zoom]);
 
   // Timer + auto-stop at the cap.
   useEffect(() => {
@@ -194,18 +200,25 @@ export default function Studio(props: {
   const pickZoom = (value: number) => {
     if (!zoom) return;
     setZoom({ ...zoom, value });
-    void zoomTo(streamRef.current, value);
+    if (!digital) void zoomTo(streamRef.current, value);
   };
 
   // Pinch the frame to zoom, like the Camera app.
   const dist = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
   const onTouchStart = (e: TouchEvent) => {
-    if (e.touches.length === 2 && zoom) pinch.current = { dist: dist(e), zoom: zoom.value };
+    // Digital zoom is baked in per clip, so it's set before recording, not during.
+    if (e.touches.length === 2 && zoom && !(digital && mode === "recording")) pinch.current = { dist: dist(e), zoom: zoom.value };
   };
   const onTouchMove = (e: TouchEvent) => {
     const p = pinch.current;
     if (!p || !zoom || e.touches.length !== 2) return;
-    const z = Math.round(Math.min(zoom.max, Math.max(zoom.min, p.zoom * (dist(e) / p.dist))) * 10) / 10;
+    const raw = p.zoom * (dist(e) / p.dist);
+    // Pinching out past the widest zoom in Fill switches to Full frame: the whole picture, nothing cut.
+    if (raw < zoom.min * 0.85 && !fit) {
+      setFit(true);
+      pinch.current = { dist: dist(e), zoom: zoom.min };
+    }
+    const z = Math.round(Math.min(zoom.max, Math.max(zoom.min, raw)) * 10) / 10;
     if (z !== zoom.value) pickZoom(z);
   };
 
@@ -217,6 +230,7 @@ export default function Studio(props: {
     else if (lightKind === "screen") setScreenLight(!screenLight);
   };
   const stops = zoomStops(zoom);
+  const liveZoom = digital && zoom ? zoom.value : 1;
   const live = mode === "ready" || mode === "recording";
 
   const retake = () => {
@@ -298,7 +312,8 @@ export default function Studio(props: {
       />
       <video
         ref={liveRef}
-        className={`absolute inset-0 h-full w-full ${facing === "user" ? "-scale-x-100" : ""} ${fit ? "object-contain" : "object-cover"}`}
+        className={`absolute inset-0 h-full w-full ${fit ? "object-contain" : "object-cover"}`}
+        style={{ transform: `scale(${(facing === "user" ? -1 : 1) * liveZoom}, ${liveZoom})` }}
         playsInline
         muted
         autoPlay
@@ -306,7 +321,7 @@ export default function Studio(props: {
       />
 
       {/* Pinch target, white ring light, rule-of-thirds grid: all over the live picture only. */}
-      {live && <div className={`absolute inset-0 ${zoom ? "touch-none" : ""}`} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={() => (pinch.current = null)} />}
+      {live && <div className="absolute inset-0 touch-none" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={() => (pinch.current = null)} />}
       {live && screenLight && <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_0_5cqw_rgba(255,255,255,0.96)]" aria-hidden="true" />}
       {live && grid && (
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
@@ -324,7 +339,7 @@ export default function Studio(props: {
       )}
 
       {mode === "ready" && (
-        <div className={`absolute inset-0 flex flex-col px-[7cqw] pb-[6cqw] pt-[17cqw] transition-colors ${countdown > 0 ? "bg-black/15" : "bg-black/55"} ${zoom ? "touch-none" : ""}`}
+        <div className={`absolute inset-0 flex flex-col px-[7cqw] pb-[6cqw] pt-[17cqw] transition-colors ${countdown > 0 ? "bg-black/15" : "bg-black/55"} touch-none`}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={() => (pinch.current = null)}
@@ -377,7 +392,7 @@ export default function Studio(props: {
               </div>
             )}
             <p className="mb-[3cqw] text-[13px] font-medium text-white/75" style={IOS}>
-              {countdown > 0 ? "Tap to cancel" : zoom ? `Tap to record · about ${target}s · pinch to zoom` : `Tap to record · about ${target}s`}
+              {countdown > 0 ? "Tap to cancel" : `Tap to record · about ${target}s · pinch to zoom`}
             </p>
             <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center" style={IOS}>
               <button
@@ -512,6 +527,7 @@ export default function Studio(props: {
             key={review.url}
             src={review.url}
             className={`absolute inset-0 h-full w-full ${review.fit ? "object-contain" : "object-cover"}`}
+            style={review.zoom !== 1 ? { transform: `scale(${review.zoom})` } : undefined}
             playsInline
             loop
             onClick={(e) => {

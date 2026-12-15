@@ -52,6 +52,15 @@ test("phone: one clip per question in the 9:16 frame, auto cut, send to boss, sh
   await expect(fit).toHaveText("Fill");
   expect(await objectFit()).toBe("cover");
   await fit.click();
+  // Zoom works with or without hardware zoom: the test camera has none, so this is the digital fallback.
+  const zoomBar = page.getByTestId("zoom");
+  await expect(zoomBar).toBeVisible();
+  await zoomBar.getByRole("button", { name: "Zoom 2x" }).click();
+  await expect(zoomBar.getByRole("button", { name: "Zoom 2x" })).toHaveAttribute("aria-pressed", "true");
+  const scaleY = () => page.getByTestId("live").evaluate((v) => new DOMMatrix(getComputedStyle(v).transform).d);
+  expect(await scaleY()).toBeCloseTo(2, 1);
+  await zoomBar.getByRole("button", { name: "Zoom 1x" }).click();
+  expect(await scaleY()).toBeCloseTo(1, 1);
   await page.getByTestId("flip").click();
   await expect(page.getByTestId("prompt")).toBeVisible(); // back to ready once the other camera is live
 

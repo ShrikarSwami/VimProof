@@ -1,12 +1,26 @@
 "use client";
 // Recording, one clip per question, inside the 9:16 frame: prompt -> record -> watch it back -> keep or retake.
 // Intro (15s cap) then 5 questions (45s cap). The camera opens once for all six.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from "react";
 import { Btn, Eyebrow, Wordmark } from "@/components/ui";
 import { ANSWER_CAP_SEC, ANSWER_TARGET_SEC, INTRO, INTRO_CAP_SEC, NUDGE_UNDER_SEC, SUBLINE, type ProofQuestion } from "@/lib/questions";
 import type { SegmentRole } from "@/lib/types";
 import { newId } from "@/lib/format";
-import { openCamera, stopStream, TakeRecorder, zoomRange, zoomTo, type DeviceType, type Facing, type Take, type ZoomRange } from "@/lib/client/media";
+import {
+  hasTorch,
+  openCamera,
+  setTorch,
+  stopStream,
+  TakeRecorder,
+  zoomLabel,
+  zoomRange,
+  zoomStops,
+  zoomTo,
+  type DeviceType,
+  type Facing,
+  type Take,
+  type ZoomRange,
+} from "@/lib/client/media";
 import { ACCENT_TEXT, type Accent } from "@/lib/client/proofcard";
 import { Segments, Stage } from "./Stage";
 import { useWide } from "./useWide";
@@ -17,6 +31,10 @@ export type RecordedTake = Take & { id: string; role: SegmentRole; index: number
 
 const mm = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const pad = (n: number) => String(n).padStart(2, "0");
+
+// Camera controls look like the iPhone Camera app: system font, round glass buttons, white shutter ring.
+const IOS: CSSProperties = { fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif' };
+const ROUND = "flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition active:scale-95 active:bg-white/25 disabled:opacity-35";
 
 export default function Studio(props: {
   name: string;
@@ -51,6 +69,14 @@ export default function Studio(props: {
   const [fit, setFit] = useState(props.device === "phone");
   const [zoom, setZoom] = useState<ZoomRange | null>(null);
   const [muted, setMuted] = useState(false); // review playback, when the browser won't autoplay sound
+  // iPhone-style extras. Each one only shows where the phone supports it.
+  const [grid, setGrid] = useState(false);
+  const [timerOn, setTimerOn] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const [torch, setTorchCap] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [screenLight, setScreenLight] = useState(false);
+  const pinch = useRef<{ dist: number; zoom: number } | null>(null);
 
   const total = questions.length;
   const clips = total + 1;
@@ -72,6 +98,8 @@ export default function Studio(props: {
           void v.play().catch(() => undefined);
         }
         setZoom(zoomRange(stream));
+        setTorchCap(hasTorch(stream));
+        setTorchOn(false);
         setMode((m) => (m === "opening" ? "ready" : m));
       })
       .catch((e: DOMException) => {
@@ -129,7 +157,7 @@ export default function Studio(props: {
     return () => clearInterval(id);
   }, [mode, cap, stop]);
 
-  const start = () => {
+  const start = useCallback(() => {
     const stream = streamRef.current;
     if (!stream) return;
     const rec = new TakeRecorder(stream);
@@ -143,7 +171,53 @@ export default function Studio(props: {
     startedAt.current = performance.now();
     setElapsed(0);
     setMode("recording");
+  }, [onDenied]);
+
+  // 3-second self-timer, for a propped-up phone. Tapping the shutter again cancels it.
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const id = setTimeout(() => {
+      if (countdown === 1) {
+        setCountdown(0);
+        start();
+      } else setCountdown(countdown - 1);
+    }, 1000);
+    return () => clearTimeout(id);
+  }, [countdown, start]);
+
+  const shutter = () => {
+    if (countdown > 0) return setCountdown(0);
+    if (timerOn) return setCountdown(3);
+    start();
   };
+
+  const pickZoom = (value: number) => {
+    if (!zoom) return;
+    setZoom({ ...zoom, value });
+    void zoomTo(streamRef.current, value);
+  };
+
+  // Pinch the frame to zoom, like the Camera app.
+  const dist = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  const onTouchStart = (e: TouchEvent) => {
+    if (e.touches.length === 2 && zoom) pinch.current = { dist: dist(e), zoom: zoom.value };
+  };
+  const onTouchMove = (e: TouchEvent) => {
+    const p = pinch.current;
+    if (!p || !zoom || e.touches.length !== 2) return;
+    const z = Math.round(Math.min(zoom.max, Math.max(zoom.min, p.zoom * (dist(e) / p.dist))) * 10) / 10;
+    if (z !== zoom.value) pickZoom(z);
+  };
+
+  // Flash: the real torch where a back camera has one, otherwise a white "ring light" around the frame on the front camera.
+  const lightKind: "torch" | "screen" | null = torch ? "torch" : facing === "user" ? "screen" : null;
+  const lightOn = lightKind === "torch" ? torchOn : screenLight;
+  const toggleLight = () => {
+    if (lightKind === "torch") void setTorch(streamRef.current, !torchOn).then((ok) => ok && setTorchOn(!torchOn));
+    else if (lightKind === "screen") setScreenLight(!screenLight);
+  };
+  const stops = zoomStops(zoom);
+  const live = mode === "ready" || mode === "recording";
 
   const retake = () => {
     if (review) onRemove([review.id]);
@@ -231,6 +305,18 @@ export default function Studio(props: {
         data-testid="live"
       />
 
+      {/* Pinch target, white ring light, rule-of-thirds grid: all over the live picture only. */}
+      {live && <div className={`absolute inset-0 ${zoom ? "touch-none" : ""}`} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={() => (pinch.current = null)} />}
+      {live && screenLight && <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_0_5cqw_rgba(255,255,255,0.96)]" aria-hidden="true" />}
+      {live && grid && (
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          <span className="absolute inset-y-0 left-1/3 w-px bg-white/35" />
+          <span className="absolute inset-y-0 left-2/3 w-px bg-white/35" />
+          <span className="absolute inset-x-0 top-1/3 h-px bg-white/35" />
+          <span className="absolute inset-x-0 top-2/3 h-px bg-white/35" />
+        </div>
+      )}
+
       {mode === "opening" && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/70">
           <p className="italic-sub text-white/70">Opening the camera…</p>
@@ -238,8 +324,13 @@ export default function Studio(props: {
       )}
 
       {mode === "ready" && (
-        <div className="absolute inset-0 flex flex-col bg-black/55 px-[7cqw] pb-[6cqw] pt-[9cqw]" data-testid="prompt">
-          {q ? (
+        <div className={`absolute inset-0 flex flex-col px-[7cqw] pb-[6cqw] pt-[17cqw] transition-colors ${countdown > 0 ? "bg-black/15" : "bg-black/55"} ${zoom ? "touch-none" : ""}`}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={() => (pinch.current = null)}
+          data-testid="prompt"
+        >
+          {countdown > 0 ? null : q ? (
             <>
               <p className="impact text-[clamp(18px,6cqw,30px)] leading-none text-petal/80">
                 Question {pad(stage)} / {pad(total)}
@@ -266,53 +357,66 @@ export default function Studio(props: {
             </>
           )}
           <div className="mt-auto flex flex-col items-center">
-            {zoom && (
-              <label className="micro mb-[3cqw] flex w-[62%] items-center gap-3 text-white/70">
-                <span>Zoom</span>
-                <input
-                  type="range"
-                  min={zoom.min}
-                  max={zoom.max}
-                  step={zoom.step}
-                  value={zoom.value}
-                  onChange={(e) => {
-                    const value = Number(e.target.value);
-                    setZoom({ ...zoom, value });
-                    void zoomTo(streamRef.current, value);
-                  }}
-                  className="flex-1 accent-[#E5D3C7]"
-                  aria-label="Camera zoom"
-                  data-testid="zoom"
-                />
-                <span className="w-9 text-right">{zoom.value.toFixed(1)}x</span>
-              </label>
+            {stops.length > 1 && (
+              <div className="mb-[3cqw] flex items-center gap-1 rounded-full bg-black/45 p-1 backdrop-blur-md" style={IOS} role="group" aria-label="Camera zoom" data-testid="zoom">
+                {stops.map((z) => {
+                  const active = !!zoom && Math.abs(zoom.value - z) < 0.05;
+                  return (
+                    <button
+                      key={z}
+                      type="button"
+                      onClick={() => pickZoom(z)}
+                      aria-pressed={active}
+                      aria-label={`Zoom ${z}x`}
+                      className={`flex h-9 min-w-9 items-center justify-center rounded-full px-1.5 text-[13px] font-semibold tabular-nums transition ${active ? "bg-white/15 text-petal" : "text-white"}`}
+                    >
+                      {zoomLabel(z, active)}
+                    </button>
+                  );
+                })}
+              </div>
             )}
-            <p className="micro mb-[3cqw] text-white/70">Tap to record · about {target}s</p>
-            <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
+            <p className="mb-[3cqw] text-[13px] font-medium text-white/75" style={IOS}>
+              {countdown > 0 ? "Tap to cancel" : zoom ? `Tap to record · about ${target}s · pinch to zoom` : `Tap to record · about ${target}s`}
+            </p>
+            <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center" style={IOS}>
               <button
                 type="button"
-                className="micro justify-self-start border border-white/30 bg-black/40 px-[3cqw] py-[2cqw] text-white"
+                className="flex flex-col items-center gap-1 justify-self-start text-[11px] font-medium text-white/80 disabled:opacity-35"
+                disabled={countdown > 0}
                 onClick={() => {
                   setMode("opening"); // no recording until the other camera is live
+                  setScreenLight(false);
                   setFacing((f) => (f === "user" ? "environment" : "user"));
                 }}
                 aria-label="Flip camera"
                 data-testid="flip"
               >
+                <span className={ROUND}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M20 11a8 8 0 0 0-14.5-4.6M4 13a8 8 0 0 0 14.5 4.6" />
+                    <path d="M5 3v4h4M19 21v-4h-4" />
+                  </svg>
+                </span>
                 Flip
               </button>
-              <RecordButton recording={false} ring={0} onClick={start} />
+              <RecordButton recording={false} counting={countdown > 0} ring={0} onClick={shutter} />
               <button
                 type="button"
-                className={`micro justify-self-end border px-[3cqw] py-[2cqw] ${fit ? "border-petal bg-petal text-prussian" : "border-white/30 bg-black/40 text-white"}`}
+                className={`flex flex-col items-center gap-1 justify-self-end text-[11px] font-medium ${fit ? "text-petal" : "text-white/80"}`}
                 onClick={() => setFit((f) => !f)}
                 aria-pressed={fit}
                 data-testid="fit"
               >
+                <span className={`${ROUND} ${fit ? "!text-petal" : ""}`}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {fit ? <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> : <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5M9 9l-4-4M15 9l4-4M9 15l-4 4M15 15l4 4" />}
+                  </svg>
+                </span>
                 {fit ? "Full frame" : "Fill"}
               </button>
             </div>
-            {stage === 0 && (
+            {stage === 0 && countdown === 0 && (
               <button type="button" className="micro mt-[3cqw] text-white/50 underline underline-offset-4" onClick={props.onUpload}>
                 Upload a video instead
               </button>
@@ -323,18 +427,78 @@ export default function Studio(props: {
 
       {mode === "recording" && (
         <>
-          <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/75 to-transparent px-[6cqw] pb-[10cqw] pt-[5cqw]">
-            <p className="micro flex items-center gap-2 text-white" data-testid="timer">
-              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-proof-red" /> REC {mm(elapsed)}
-              <span className="text-white/45">/ {mm(cap)}</span>
-            </p>
-            <p className="heading mt-[2cqw] text-[clamp(17px,5.4cqw,26px)] leading-tight text-white/85">{q ? q.text : INTRO.text}</p>
+          <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/75 to-transparent px-[6cqw] pb-[10cqw] pt-[17cqw]">
+            <p className="heading text-[clamp(17px,5.4cqw,26px)] leading-tight text-white/85">{q ? q.text : INTRO.text}</p>
           </div>
           <div className="absolute inset-x-0 bottom-0 flex flex-col items-center bg-gradient-to-t from-black/70 to-transparent pb-[6cqw] pt-[12cqw]">
-            <p className="micro mb-[3cqw] text-white/70">Aim for ~{target}s · tap to stop</p>
+            <p className="mb-[3cqw] text-[13px] font-medium text-white/75" style={IOS}>
+              Aim for about {target}s · stops at {mm(cap)}
+            </p>
             <RecordButton recording ring={Math.min(1, elapsed / cap)} onClick={() => void stop()} />
           </div>
         </>
+      )}
+
+      {live && (
+        <div className="absolute inset-x-[4cqw] top-[3.5cqw] flex items-center justify-between" style={IOS}>
+          <div className="w-[30%]">
+            {lightKind && (
+              <button type="button" className={`${ROUND} ${lightOn ? "!text-petal" : ""}`} onClick={toggleLight} aria-pressed={lightOn} aria-label={lightKind === "torch" ? "Flash" : "Front light"} data-testid="light">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill={lightOn ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z" />
+                  {!lightOn && <path d="M3 3l18 18" strokeLinecap="round" />}
+                </svg>
+              </button>
+            )}
+          </div>
+          {mode === "recording" ? (
+            <span className="rounded-full bg-proof-red px-3 py-1 text-[15px] font-semibold tabular-nums text-white" data-testid="timer">
+              {mm(elapsed)}
+            </span>
+          ) : (
+            <span />
+          )}
+          <div className="flex w-[30%] justify-end gap-2">
+            {mode === "ready" && (
+              <button
+                type="button"
+                className={`${ROUND} ${timerOn ? "!text-petal" : ""}`}
+                onClick={() => setTimerOn(!timerOn)}
+                disabled={countdown > 0}
+                aria-pressed={timerOn}
+                aria-label="3 second timer"
+                data-testid="self-timer"
+              >
+                {timerOn ? (
+                  <span className="text-[13px] font-bold">3s</span>
+                ) : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="13" r="8" />
+                    <path d="M12 13V9M9.5 2.5h5" />
+                  </svg>
+                )}
+              </button>
+            )}
+            <button type="button" className={`${ROUND} ${grid ? "!text-petal" : ""}`} onClick={() => setGrid(!grid)} aria-pressed={grid} aria-label="Grid" data-testid="grid">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M9 3v18M15 3v18M3 9h18M3 15h18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {countdown > 0 && (
+        <span
+          key={countdown}
+          className="count-pop pointer-events-none absolute inset-0 flex items-center justify-center text-[38cqw] font-extralight leading-none tabular-nums text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.45)]"
+          style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif' }}
+          aria-live="assertive"
+          data-testid="countdown"
+        >
+          {countdown}
+        </span>
       )}
 
       {mode === "review" && review && (
@@ -384,27 +548,20 @@ export default function Studio(props: {
   );
 }
 
-function RecordButton({ recording, ring, onClick }: { recording: boolean; ring: number; onClick: () => void }) {
+function RecordButton({ recording, counting = false, ring, onClick }: { recording: boolean; counting?: boolean; ring: number; onClick: () => void }) {
   return (
     <button
       type="button"
-      aria-label={recording ? "Stop recording" : "Start recording"}
+      aria-label={recording ? "Stop recording" : counting ? "Cancel timer" : "Start recording"}
       data-testid="record"
       onClick={onClick}
       className="relative flex h-[clamp(76px,22cqw,96px)] w-[clamp(76px,22cqw,96px)] items-center justify-center rounded-full"
     >
       <svg className="absolute inset-0 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="4" />
-        {recording && <circle cx="50" cy="50" r="46" fill="none" stroke="#E5D3C7" strokeWidth="4" strokeDasharray={`${ring * 289} 289`} />}
+        <circle cx="50" cy="50" r="46" fill="none" stroke="#ffffff" strokeWidth="5" />
+        {recording && <circle cx="50" cy="50" r="46" fill="none" stroke="#E5D3C7" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${ring * 289} 289`} />}
       </svg>
-      {recording ? (
-        <span className="h-[32%] w-[32%] bg-proof-red" />
-      ) : (
-        <>
-          <span className="pulse-ring absolute inset-[9%] rounded-full border-2 border-proof-red" />
-          <span className="h-[76%] w-[76%] rounded-full bg-proof-red" />
-        </>
-      )}
+      <span className={`bg-proof-red transition-all duration-200 ${recording ? "h-[34%] w-[34%] rounded-[18%]" : "h-[78%] w-[78%] rounded-full"}`} />
     </button>
   );
 }

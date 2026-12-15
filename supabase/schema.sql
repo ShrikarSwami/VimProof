@@ -1,6 +1,6 @@
 -- VimProof schema. Paste into Supabase: SQL Editor -> New query -> Run.
 -- The app writes with the service role key from the server only. RLS is on with no policies,
--- so the public anon key can't read or write anything.
+-- so the public anon key can't read or write anything. Safe to run again: it only adds what's missing.
 
 create table if not exists public.submissions (
   id text primary key,
@@ -11,8 +11,10 @@ create table if not exists public.submissions (
   question_ids text[],
   transcript text,
   answer_sec numeric,
+  device_type text, -- phone | laptop
   data jsonb not null
 );
+alter table public.submissions add column if not exists device_type text;
 
 -- One row per recorded answer: the sales playbook table. Written alongside each submission.
 create table if not exists public.answers (
@@ -52,3 +54,7 @@ create index if not exists leads_status_idx on public.leads (status);
 alter table public.submissions enable row level security;
 alter table public.leads enable row level security;
 alter table public.answers enable row level security;
+
+-- The server writes with the service role. Supabase usually grants this already; being explicit
+-- keeps it working on projects where new tables aren't auto-granted.
+grant select, insert, update, delete on public.submissions, public.answers, public.leads to service_role;

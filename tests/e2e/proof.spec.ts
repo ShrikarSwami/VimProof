@@ -20,6 +20,7 @@ async function recordTake(page: Page, ms: number) {
 test("6 clips: intro + 5 questions, captions, full cut, a short, saved, in admin", async ({ page }) => {
   test.setTimeout(180_000);
   await info(page, "e2e collin west", "5,082");
+  await expect(page.getByTestId("phone-nudge")).toHaveCount(0); // phones never see the laptop nudge
 
   // 5 questions, first one tested; swap changes a question.
   const items = page.getByTestId("plan-q");
@@ -31,6 +32,8 @@ test("6 clips: intro + 5 questions, captions, full cut, a short, saved, in admin
 
   await page.getByTestId("ready").click();
   await expect(page.getByTestId("cue")).toHaveText("Introduce yourself.");
+  await expect(page.getByTestId("safe-zone")).toHaveCount(0); // phone flow unchanged: no crop guide, no tip
+  await expect(page.getByTestId("crop-tip")).toHaveCount(0);
   await page.waitForFunction(() => (document.querySelector("video")?.readyState ?? 0) >= 2);
   await recordTake(page, 1500);
   await page.getByRole("button", { name: /Next · question/ }).click();
@@ -75,7 +78,7 @@ test("6 clips: intro + 5 questions, captions, full cut, a short, saved, in admin
   const row = page.getByTestId("subs").locator("details", { hasText: "E2e Collin West" }).first();
   await expect(row).toContainText("$5,082");
   await row.locator("summary").click();
-  await expect(row).toContainText("7 clips");
+  await expect(row).toContainText("7 clips · phone ·");
   await expect(row).toContainText("I've been at Valon Marqs for 2 days.");
 
   const csv = await (await page.request.get("/api/admin/export?kind=playbook&format=csv")).text();

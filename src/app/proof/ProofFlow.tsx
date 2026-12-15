@@ -7,7 +7,8 @@ import { formatMoney, newId, parseAmountToCents, payPeriod, TIMEFRAMES, timefram
 import { INTRO, pickSet, STORY_MAX_SEC, swapQuestion, type ProofQuestion } from "@/lib/questions";
 import { estimateWords, retime } from "@/lib/captions";
 import type { TranscriptSource } from "@/lib/types";
-import { canRecord, download, extFor, probeDuration, shareOrDownload } from "@/lib/client/media";
+import { canRecord, deviceType, download, extFor, probeDuration, shareOrDownload, type DeviceType } from "@/lib/client/media";
+import { renderSVG } from "uqr";
 import { transcribeVideo } from "@/lib/client/audio";
 import { speechAvailable } from "@/lib/client/speech";
 import { ACCENTS, ACCENT_TEXT, proofCardPng, type Accent, type CardData } from "@/lib/client/proofcard";
@@ -53,6 +54,8 @@ export default function ProofFlow() {
   const [shorts, setShorts] = useState<Record<number, ShortState>>({});
   const [saved, setSaved] = useState<"no" | "saving" | "yes" | "failed">("no");
   const [toast, setToast] = useState<string | null>(null);
+  const [device, setDevice] = useState<DeviceType>("phone"); // real value set on mount, never at prerender
+  const [laptopChoice, setLaptopChoice] = useState<"ask" | "here" | "phone">("ask");
 
   const subId = useRef<string | null>(null); // made on first save, never during prerender
   const takesRef = useRef<ClientTake[]>([]);
@@ -73,6 +76,7 @@ export default function ProofFlow() {
     const t = localStorage.getItem(LS.tf);
     const count = Number(localStorage.getItem(LS.count) || 0);
     /* eslint-disable react-hooks/set-state-in-effect -- one-time hydration from localStorage */
+    setDevice(deviceType());
     if (n) setName(n);
     if (t) setTf(t);
     setAccent(ACCENT_ORDER[count % ACCENT_ORDER.length]);
@@ -202,6 +206,7 @@ export default function ProofFlow() {
           name: cleanName(name),
           amountCents,
           timeframe: tf,
+          deviceType: device,
           questionIds: set.map((q) => q.id),
           videoSec: video ? video.durationSec : 0,
           transcriptSource: source,
@@ -319,6 +324,7 @@ export default function ProofFlow() {
         name={cleanName(name)}
         questions={set}
         useBrowserSpeech={!cfg.whisper}
+        device={device}
         onTake={onTake}
         onRemove={onRemove}
         onSwap={swap}
@@ -333,6 +339,7 @@ export default function ProofFlow() {
       {phase === "info" && (
         <>
           <TopBar right={<Wordmark className="h-7" />} onBack={() => history.back()} />
+          {device === "laptop" && laptopChoice !== "here" && <PhoneNudge open={laptopChoice === "phone"} onPhone={() => setLaptopChoice("phone")} onHere={() => setLaptopChoice("here")} />}
           <div className="rise mt-6">
             <Eyebrow>Proof of work</Eyebrow>
             <h1 className="heading mt-3 text-[52px]">What hit the account?</h1>
@@ -690,5 +697,37 @@ function Captions(props: {
         </Btn>
       </div>
     </>
+  );
+}
+
+/** Laptop only: recommend the phone once, with a QR to hop over. Never blocks. */
+function PhoneNudge(props: { open: boolean; onPhone: () => void; onHere: () => void }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => setUrl(`${location.origin}/proof`), []); // eslint-disable-line react-hooks/set-state-in-effect -- origin is client-only
+  const svg = useMemo(() => (url ? renderSVG(url, { border: 2, whiteColor: "#F5F2EA", blackColor: "#011C3A" }) : ""), [url]);
+  return (
+    <section className="rise mt-4 border border-petal/40 bg-black/25 p-4" data-testid="phone-nudge">
+      <Eyebrow>Best on your phone</Eyebrow>
+      <p className="mt-2 text-[17px] leading-snug text-white/80">Story clips are vertical, phone footage just looks right.</p>
+      {props.open && (
+        <div className="mt-4 flex items-center gap-4" data-testid="phone-qr">
+          <div className="w-[132px] shrink-0 [&>svg]:h-auto [&>svg]:w-full" role="img" aria-label="QR code to open VimProof on your phone" dangerouslySetInnerHTML={{ __html: svg }} />
+          <div className="min-w-0">
+            <p className="micro text-white/55">Scan with your phone camera, or open:</p>
+            <p className="mt-1 break-all text-[16px] text-petal">{url.replace(/^https?:\/\//, "")}</p>
+          </div>
+        </div>
+      )}
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {!props.open && (
+          <button type="button" className="chip text-center" onClick={props.onPhone}>
+            Switch to phone
+          </button>
+        )}
+        <button type="button" className={`chip text-center ${props.open ? "col-span-2" : ""}`} onClick={props.onHere} data-testid="use-laptop">
+          Use this laptop
+        </button>
+      </div>
+    </section>
   );
 }

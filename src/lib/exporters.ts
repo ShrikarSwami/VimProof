@@ -27,6 +27,7 @@ export function submissionRows(subs: Submission[]) {
     amount_cents: s.amountCents,
     timeframe: s.timeframe,
     stats_source: s.statsSource,
+    device_type: s.deviceType ?? "",
     question_ids: s.questionIds,
     clips: s.segments.length,
     answer_sec: Math.round(s.answerSec),

@@ -49,26 +49,78 @@ export function deviceType(): DeviceType {
   return coarse && navigator.maxTouchPoints > 0 ? "phone" : "laptop";
 }
 
-/** Phones ask for portrait. Laptops ask for the webcam's native landscape, so the 9:16 center crop is predictable. */
-export async function openCamera(kind: DeviceType = "phone"): Promise<MediaStream> {
+export type Facing = "user" | "environment";
+
+const isFullSensor = (t: MediaStreamTrack) => {
+  const { width = 0, height = 0 } = t.getSettings();
+  const r = Math.max(width, height) / Math.max(1, Math.min(width, height));
+  return Math.abs(r - 4 / 3) < 0.05; // phone sensors are 4:3; a 16:9 mode is a crop, i.e. zoomed in
+};
+
+/**
+ * Widest view the camera has. Phones: the 4:3 sensor mode (a 16:9 request makes iPhones crop the
+ * sensor, which looks zoomed in), at minimum zoom. Laptops: the webcam's native landscape.
+ */
+export async function openCamera(kind: DeviceType = "phone", facing: Facing = "user"): Promise<MediaStream> {
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const size = kind === "laptop" ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : { width: { ideal: 1080 }, height: { ideal: 1920 } };
-  const tries: MediaStreamConstraints[] = [
-    { audio, video: { facingMode: "user", ...size, frameRate: { ideal: 30 } } },
-    { audio, video: { facingMode: "user" } },
-    { audio: true, video: true },
-  ];
+  const video = (size: MediaTrackConstraints) => ({ facingMode: facing, ...size, frameRate: { ideal: 30 } });
+  const tries: MediaStreamConstraints[] =
+    kind === "laptop"
+      ? [{ audio, video: video({ width: { ideal: 1920 }, height: { ideal: 1080 } }) }]
+      : [
+          // Browsers disagree on whether width/height mean portrait or the sensor's landscape. Try both, keep the full-sensor one.
+          { audio, video: video({ width: { ideal: 1440 }, height: { ideal: 1920 } }) },
+          { audio, video: video({ width: { ideal: 1920 }, height: { ideal: 1440 } }) },
+        ];
+  tries.push({ audio, video: { facingMode: facing } }, { audio: true, video: true });
+
   let lastErr: unknown;
-  for (const c of tries) {
+  let fallback: MediaStream | null = null;
+  for (const [i, c] of tries.entries()) {
     try {
-      return await navigator.mediaDevices.getUserMedia(c);
+      const stream = await navigator.mediaDevices.getUserMedia(c);
+      const track = stream.getVideoTracks()[0];
+      // A phone stream that isn't the full sensor: keep it as a fallback, try the next shape.
+      if (kind === "phone" && i < 2 && track && !isFullSensor(track)) {
+        if (fallback) stopStream(stream);
+        else fallback = stream;
+        continue;
+      }
+      if (fallback && fallback !== stream) stopStream(fallback);
+      await zoomTo(stream, "min");
+      return stream;
     } catch (e) {
       lastErr = e;
       const name = (e as DOMException)?.name;
-      if (name === "NotAllowedError" || name === "SecurityError") throw e;
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        stopStream(fallback);
+        throw e;
+      }
     }
   }
+  if (fallback) {
+    await zoomTo(fallback, "min");
+    return fallback;
+  }
   throw lastErr;
+}
+
+export type ZoomRange = { min: number; max: number; step: number; value: number };
+
+/** The camera's optical/digital zoom, where the browser exposes it (most Android Chrome, newer Safari). */
+export function zoomRange(stream: MediaStream | null): ZoomRange | null {
+  const track = stream?.getVideoTracks()[0];
+  const caps = (track?.getCapabilities?.() ?? {}) as { zoom?: { min: number; max: number; step?: number } };
+  if (!track || !caps.zoom || !(caps.zoom.max > caps.zoom.min)) return null;
+  const value = (track.getSettings() as { zoom?: number }).zoom ?? caps.zoom.min;
+  return { min: caps.zoom.min, max: caps.zoom.max, step: caps.zoom.step || 0.1, value };
+}
+
+export async function zoomTo(stream: MediaStream | null, value: number | "min"): Promise<void> {
+  const range = zoomRange(stream);
+  if (!range) return;
+  const zoom = value === "min" ? range.min : Math.min(range.max, Math.max(range.min, value));
+  await stream!.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom } as MediaTrackConstraintSet] }).catch(() => undefined);
 }
 
 export function stopStream(stream: MediaStream | null) {

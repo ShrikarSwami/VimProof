@@ -4,6 +4,7 @@ import {
   AudioBufferSource, BufferTarget, CanvasSink, CanvasSource, Mp4OutputFormat,
   Output, Quality, WebMOutputFormat, canEncodeAudio, canEncodeVideo,
 } from "mediabunny";
+import { videoBitrate } from "./bitrate";
 import { clipAudio, FPS, openClip, RATE } from "./clip";
 import type { BeginScene, RenderResult, Scene } from "./render";
 
@@ -27,7 +28,7 @@ export async function encode(
     format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(),
     target: new BufferTarget(),
   });
-  const video = new CanvasSource(canvas, { codec: mp4 ? "avc" : "vp8", quality: new Quality({ bitrate: 5_000_000 }) });
+  const video = new CanvasSource(canvas, { codec: mp4 ? "avc" : "vp8", quality: new Quality({ bitrate: videoBitrate(scenes.reduce((a, s) => a + (s.kind === "card" ? s.dur : s.take.durationSec), 0)) }) });
   const audio = new AudioBufferSource({ codec: mp4 ? "aac" : "opus", quality: new Quality({ bitrate: 128_000 }) });
   output.addVideoTrack(video, { frameRate: FPS });
   output.addAudioTrack(audio);
@@ -47,7 +48,7 @@ export async function encode(
           ? await clipAudio(clip, RATE, length)
           : new AudioBuffer({ ...audioOpts, length }));
         if (clip) {
-          const sink = new CanvasSink(clip.video, { width, height, fit: "cover", poolSize: 2 });
+          const sink = new CanvasSink(clip.video, { width, height, fit: scene.kind === "clip" && scene.take.fit ? "contain" : "cover", poolSize: 2 });
           const first = await clip.video.getFirstTimestamp();
           const times = Array.from({ length: count }, (_, i) => Math.max(first, clip.start + i / FPS));
           let i = 0;

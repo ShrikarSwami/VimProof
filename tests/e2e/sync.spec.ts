@@ -78,19 +78,17 @@ for (const portrait of [true, false]) {
       await page.getByLabel("Your name").fill("Sync Check");
       await page.getByLabel("Amount in dollars").fill("300");
       await page.getByRole("button", { name: "Next" }).click();
-      await page.getByTestId("ready").click();
       for (let i = 0; i < 6; i++) {
         await page.getByTestId("record").click();
         await page.waitForTimeout(450); // wall time intentionally differs from file duration
         await page.getByTestId("record").click();
-        await page.getByRole("button", { name: i === 5 ? "Finish" : /Next/ }).click();
+        await page.getByTestId("keep").click();
       }
-      await expect(page.getByRole("heading", { name: "Check your words." })).toBeVisible({ timeout: 60000 });
-      const text = await page.locator("textarea").evaluateAll((els) => els.map((el) => (el as HTMLTextAreaElement).value));
-      await page.getByTestId("captions-next").click();
-      await page.getByTestId("make").click();
       const video = page.getByTestId("final-video");
-      await expect(video).toBeVisible({ timeout: 60000 });
+      await expect(video).toBeVisible({ timeout: 90000 });
+      await page.getByTestId("fix-captions").click();
+      const text = await page.locator("textarea").evaluateAll((els) => els.map((el) => (el as HTMLTextAreaElement).value));
+      await page.getByRole("button", { name: "← Back to the video" }).click();
       const output = info.outputPath("cut.mp4");
       const url = await video.evaluate(async (v: HTMLVideoElement) => {
         const reader = new FileReader();

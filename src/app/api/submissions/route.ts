@@ -66,10 +66,20 @@ export async function POST(req: Request) {
     answerSec: segs.reduce((a, s) => a + s.durationSec, 0),
     videoSec: num(b.videoSec, 0, 3600),
     transcriptSource: src,
-    video: v ? { mimeType: str(v.mimeType, 60), bytes: num(v.bytes), width: num(v.width, 0, 8000), height: num(v.height, 0, 8000) } : null,
+    video: v
+      ? {
+          mimeType: str(v.mimeType, 60),
+          bytes: num(v.bytes),
+          width: num(v.width, 0, 8000),
+          height: num(v.height, 0, 8000),
+          ...(/^sub_[a-z0-9]{8,24}\.(mp4|webm)$/.test(str(v.path, 60)) ? { path: str(v.path, 60) } : {}),
+        }
+      : null,
     deviceType: b.deviceType === "laptop" || b.deviceType === "phone" ? b.deviceType : guessDevice(req.headers.get("user-agent")),
     device: str(req.headers.get("user-agent"), 300),
   };
+
+  if (sub.video?.path && !sub.video.path.startsWith(`${sub.id}.`)) delete sub.video.path; // only its own file
 
   try {
     await getStore().insertSubmission(sub);

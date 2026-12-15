@@ -4,6 +4,8 @@ Proof-of-work videos for Valon Marqs salespeople, without the manual editing. Pl
 
 **Production: https://vim-proof.vercel.app** (Vercel project `vim-proof`). Every push to `main` deploys there, so run `npm run check` and `npm run build` before pushing.
 
+**Database: Supabase, live since Dec 14, 2026** (project `vimproof`, free tier, us-west-2). Production reads and writes it; `/api/config` reports `"store":"supabase"`.
+
 ## Required reading before building anything Valon Marqs related
 
 1. **[DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md)**: colors, type, layout, proof card anatomy, copy voice. Every claim is tagged observed or inferred.
@@ -67,12 +69,23 @@ Done: live at https://vim-proof.vercel.app, deploying from `main`.
 
 ### Supabase (free tier)
 
+Status: set up and connected in production. The steps below are for a fresh project or a rebuild.
+
 1. supabase.com → New project.
 2. SQL Editor → New query → paste all of `supabase/schema.sql` → Run. Safe to run again later: it only adds what's missing.
 3. Copy two values into Vercel:
    - `SUPABASE_URL`: the Project URL, `https://<project-ref>.supabase.co` (Project Settings → Data API, or the Connect button).
    - `SUPABASE_SERVICE_ROLE_KEY`: Project Settings → API Keys. Use the legacy `service_role` key (Legacy API keys tab) if your project has one, otherwise a secret key (`sb_secret_...`). Never the anon or publishable key: RLS blocks those by design.
 4. Redeploy. `/admin` should show `DB: supabase` in green.
+5. After pulling a newer `supabase/schema.sql`, rerun it the same way. It only adds missing columns and tables, and the app keeps saving in the meantime.
+
+The **database password** (set when the project was created) is not used by the app. VimProof only talks to Supabase over HTTPS with the URL and the service role key. You only need the password to connect a Postgres client directly. If you lose it, reset it under Project Settings → Database → Reset database password. Never commit it, or any key, to this repo.
+
+Smoke test against prod (writes one proof and one lead named `Zztest ...`, cleanup SQL in the spec file):
+
+```bash
+E2E_BASE_URL=https://vim-proof.vercel.app npx playwright test prod-smoke
+```
 
 ## Env vars
 

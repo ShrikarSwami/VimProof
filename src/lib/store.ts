@@ -95,12 +95,12 @@ class FileStore implements Store {
 // Tables: see supabase/schema.sql. Key fields are real columns (filterable in the Supabase UI),
 // the full record also sits in `data` jsonb so nothing is lost.
 
-class SupabaseStore implements Store {
+export class SupabaseStore implements Store {
   mode: StoreMode = "supabase";
   constructor(private db: SupabaseClient) {}
 
   async insertSubmission(s: Submission) {
-    const { error } = await this.db.from("submissions").upsert({
+    const row = {
       id: s.id,
       created_at: s.createdAt,
       name: s.name,
@@ -111,7 +111,14 @@ class SupabaseStore implements Store {
       answer_sec: s.answerSec,
       device_type: s.deviceType,
       data: s,
-    });
+    };
+    let { error } = await this.db.from("submissions").upsert(row);
+    // A project set up with an older schema.sql has no device_type column. Save anyway (it's still
+    // in `data`); rerunning schema.sql adds the column.
+    if (error && /device_type/.test(error.message)) {
+      const { device_type: _skip, ...rest } = row; // eslint-disable-line @typescript-eslint/no-unused-vars
+      ({ error } = await this.db.from("submissions").upsert(rest));
+    }
     if (error) throw new Error(`supabase submissions: ${error.message}`);
     // Playbook rows: one per answer, queryable by question in the Supabase UI.
     const rows = s.segments.map((g, i) => ({

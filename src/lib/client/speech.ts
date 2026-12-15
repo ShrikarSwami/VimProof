@@ -1,89 +1,66 @@
-"use client";
-// Browser speech recognition, the no-key fallback. Runs live while recording.
-// Off on iOS: Safari's recognizer fights MediaRecorder for the mic and can silence the recording.
-import { isIOS } from "./media";
+// English word times without a server key. One worker per recording session,
+// one recognizer per clip so timestamps always restart at zero.
+import { VoskClient } from "@lichess-org/vosk-browser";
+import type { Word } from "../types";
 
-type SR = {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  start(): void;
-  stop(): void;
-  abort(): void;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-};
+let client: VoskClient | undefined;
+let ready: Promise<VoskClient> | undefined;
 
-function ctor(): (new () => SR) | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+export function releaseSpeech() {
+  client?.terminate();
+  client = undefined;
+  ready = undefined;
 }
 
-export function speechAvailable(): boolean {
-  return !!ctor() && !isIOS();
+function load() {
+  return new Promise<VoskClient>((resolve, reject) => {
+    const model = new VoskClient({
+      modelUrl: "/speech/vosk-model-small-en-us-0.15.zip",
+      workerUrl: "/speech/vosk.worker.js",
+      wasmUrl: "/speech/vosk.wasm",
+      logLevel: -1,
+    });
+    client = model;
+    const timeout = setTimeout(() => reject(new Error("Speech model timeout")), 60_000);
+    model.on("load", () => {
+      clearTimeout(timeout);
+      resolve(model);
+    });
+    model.on("error", () => {
+      clearTimeout(timeout);
+      reject(new Error("Speech model unavailable"));
+    });
+  });
 }
 
-export class LiveTranscript {
-  private rec: SR | null = null;
-  private finals: string[] = [];
-  private interim = "";
-  private active = false;
-  failed = false;
-
-  start() {
-    const C = ctor();
-    if (!C) return;
-    this.finals = [];
-    this.interim = "";
-    this.active = true;
-    this.failed = false;
-    const rec = new C();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = "en-US";
-    rec.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) this.finals.push(r[0].transcript.trim());
-        else interim += r[0].transcript;
+export async function localWords(samples: Float32Array, rate: number): Promise<Word[]> {
+  const model = await (ready ??= load());
+  const rec = new model.KaldiRecognizer(rate);
+  const words: Word[] = [];
+  // Each audio chunk returns either a partial or an endpoint. Requesting
+  // the final tail produces exactly one further result (sometimes empty).
+  const chunk = rate * 5;
+  let remaining = Math.ceil(samples.length / chunk) + 1;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await new Promise<Word[]>((resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error("Speech recognition timeout")), 60_000);
+      const received = () => { if (--remaining === 0) resolve(words); };
+      rec.on("error", () => reject(new Error("Could not recognize clip")));
+      rec.on("partialresult", received);
+      rec.on("result", (msg) => {
+        if (msg.event !== "result") return;
+        for (const w of msg.result.result ?? []) words.push({ w: w.word, s: w.start, e: w.end });
+        received();
+      });
+      rec.setWords(true);
+      for (let i = 0; i < samples.length; i += chunk) {
+        rec.acceptWaveformFloat(samples.subarray(i, i + chunk), rate);
       }
-      this.interim = interim.trim();
-    };
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") {
-        this.failed = true;
-        this.active = false;
-      }
-    };
-    // Chrome stops after silence; keep it going for the whole take.
-    rec.onend = () => {
-      if (this.active) {
-        try {
-          rec.start();
-        } catch {
-          this.active = false;
-        }
-      }
-    };
-    try {
-      rec.start();
-      this.rec = rec;
-    } catch {
-      this.failed = true;
-    }
-  }
-
-  stop(): string {
-    this.active = false;
-    try {
-      this.rec?.stop();
-    } catch {
-      /* ignore */
-    }
-    this.rec = null;
-    return [...this.finals, this.interim].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      rec.retrieveFinalResult();
+    });
+  } finally {
+    clearTimeout(timeout);
+    rec.remove();
   }
 }

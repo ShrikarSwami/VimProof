@@ -5,12 +5,12 @@ import Link from "next/link";
 import { Btn, Eyebrow, Hairline, Progress, TopBar, Wordmark } from "@/components/ui";
 import { formatMoney, newId, parseAmountToCents, payPeriod, TIMEFRAMES, timeframeLine, cleanName } from "@/lib/format";
 import { INTRO, pickSet, STORY_MAX_SEC, swapQuestion, type ProofQuestion } from "@/lib/questions";
-import { estimateWords, retime } from "@/lib/captions";
+import { retime } from "@/lib/captions";
 import type { TranscriptSource } from "@/lib/types";
 import { canRecord, deviceType, download, extFor, probeDuration, shareOrDownload, type DeviceType } from "@/lib/client/media";
 import { renderSVG } from "uqr";
 import { transcribeVideo } from "@/lib/client/audio";
-import { speechAvailable } from "@/lib/client/speech";
+import { releaseSpeech } from "@/lib/client/speech";
 import { ACCENTS, ACCENT_TEXT, proofCardPng, type Accent, type CardData } from "@/lib/client/proofcard";
 import { fullCut, primeAudio, renderTimeline, shortCut, timelineSec, type CutAnswer, type RenderResult, type RenderTake } from "@/lib/client/render";
 import Recorder, { type RecordedTake } from "./Recorder";
@@ -59,9 +59,10 @@ export default function ProofFlow() {
 
   const subId = useRef<string | null>(null); // made on first save, never during prerender
   const takesRef = useRef<ClientTake[]>([]);
-  const pending = useRef<Map<string, Promise<void>>>(new Map());
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = useRef(false); // one render at a time
+
+  useEffect(() => releaseSpeech, []);
 
   useEffect(() => {
     takesRef.current = takes;
@@ -99,22 +100,13 @@ export default function ProofFlow() {
   const patchTake = (id: string, patch: Partial<ClientTake>) => setTakes((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
 
   const transcribe = useCallback(
-    (id: string, blob: Blob, durationSec: number, liveText: string) => {
-      const job = (async () => {
-        let out: { transcript: string; words: ClientTake["words"]; source: TranscriptSource } = { transcript: "", words: [], source: "manual" };
-        if (cfg.whisper) {
-          try {
-            const r = await transcribeVideo(blob);
-            out = { transcript: r.text, words: r.words.length ? r.words : estimateWords(r.text, durationSec), source: "whisper" };
-          } catch {
-            /* fall through */
-          }
-        }
-        if (out.source === "manual" && liveText) out = { transcript: liveText, words: estimateWords(liveText, durationSec), source: "browser" };
-        patchTake(id, { ...out, status: "done" });
-      })();
-      pending.current.set(id, job);
-      return job;
+    async (id: string, blob: Blob) => {
+      try {
+        const { words, text, source, durationSec } = await transcribeVideo(blob, cfg.whisper);
+        patchTake(id, { words, originalWords: words, transcript: text, source, durationSec, status: "done" });
+      } catch {
+        patchTake(id, { source: "manual", status: "done" });
+      }
     },
     [cfg.whisper],
   );
@@ -125,14 +117,13 @@ export default function ProofFlow() {
         ...ts,
         { id: t.id, role: t.role, index: t.index, questionId: t.questionId, prompt: t.prompt, blob: t.blob, mime: t.mime, durationSec: t.durationSec, transcript: "", words: [], source: "none", status: "pending" },
       ]);
-      void transcribe(t.id, t.blob, t.durationSec, t.liveText);
+      void transcribe(t.id, t.blob);
     },
     [transcribe],
   );
 
   const onRemove = useCallback((ids: string[]) => {
     setTakes((ts) => ts.filter((t) => !ids.includes(t.id)));
-    ids.forEach((id) => pending.current.delete(id));
   }, []);
 
   const onDenied = useCallback((reason: "denied" | "unsupported" | "error") => {
@@ -145,7 +136,7 @@ export default function ProofFlow() {
 
   const reset = () => {
     setTakes([]);
-    pending.current.clear();
+    releaseSpeech();
     setResult(null);
     setRenderError(null);
     setShorts({});
@@ -159,7 +150,7 @@ export default function ProofFlow() {
     const durationSec = (await probeDuration(file)) || 30;
     const id = newId("take");
     setTakes([{ id, role: "upload", index: 0, questionId: null, prompt: "Uploaded video", blob: file, mime: file.type || "video/mp4", durationSec, transcript: "", words: [], source: "none", status: "pending" }]);
-    void transcribe(id, file, durationSec, "");
+    void transcribe(id, file);
     setPhase("captions");
   };
 
@@ -323,7 +314,6 @@ export default function ProofFlow() {
       <Recorder
         name={cleanName(name)}
         questions={set}
-        useBrowserSpeech={!cfg.whisper}
         device={device}
         onTake={onTake}
         onRemove={onRemove}
@@ -471,15 +461,16 @@ export default function ProofFlow() {
         <Captions
           takes={takes}
           set={set}
-          whisper={cfg.whisper}
-          speech={speechAvailable()}
           onEdit={(id, text) => {
             const t = takes.find((x) => x.id === id);
             if (!t) return;
-            patchTake(id, { transcript: text, words: retime(t.words, text, t.durationSec), source: t.source === "none" ? "manual" : t.source });
+            patchTake(id, { transcript: text, words: retime(t.originalWords ?? [], text, t.durationSec), source: t.source === "none" ? "manual" : t.source });
           }}
           onBack={startOver}
-          onNext={() => setPhase("review")}
+          onNext={() => {
+            releaseSpeech();
+            setPhase("review");
+          }}
         />
       )}
 
@@ -554,7 +545,7 @@ export default function ProofFlow() {
           <Eyebrow className="eyebrow-pulse">Cutting your video</Eyebrow>
           <p className="impact mt-4 text-[64px] text-petal">{Math.round(progress * 100)}%</p>
           <Progress value={progress} className="mt-4" />
-          <p className="italic-sub mt-4 text-white/60">It plays through once in real time, about {Math.round(fullSec)} seconds. Keep this screen open.</p>
+          <p className="italic-sub mt-4 text-white/60">Keep this screen open until your video is ready.</p>
         </div>
       )}
 
@@ -595,7 +586,7 @@ export default function ProofFlow() {
           {card && answers.length > 0 && (
             <div className="mt-8" data-testid="shorts">
               <Eyebrow>Shorts for your story</Eyebrow>
-              <p className="italic-sub mt-1 text-[15px] text-white/55">One question each, under 60 seconds. Each one renders in real time.</p>
+              <p className="italic-sub mt-1 text-[15px] text-white/55">One question per short. Pick the clips you want to share.</p>
               <div className="mt-3 flex flex-col gap-2">
                 {answers.map((a) => {
                   const st = shorts[a.n] ?? { status: "idle", progress: 0 };
@@ -657,8 +648,6 @@ export default function ProofFlow() {
 function Captions(props: {
   takes: ClientTake[];
   set: ProofQuestion[];
-  whisper: boolean;
-  speech: boolean;
   onEdit: (id: string, text: string) => void;
   onBack: () => void;
   onNext: () => void;
@@ -666,7 +655,9 @@ function Captions(props: {
   const { takes } = props;
   const busy = takes.some((t) => t.status === "pending");
   const anyText = takes.some((t) => t.transcript.trim());
-  const how = props.whisper ? "Auto-transcribed." : props.speech ? "Caught live by your browser. Fix anything it missed." : "Type what you said. Or skip, captions are optional.";
+  const how = takes.some((t) => !t.originalWords?.length)
+    ? "Check each clip. You can type missing captions or leave them blank. Typed words use estimated timing."
+    : "Check the transcript and fix anything it missed.";
   return (
     <>
       <TopBar onBack={props.onBack} right={<Wordmark className="h-7" />} />

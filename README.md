@@ -51,7 +51,15 @@ npm run check
 npm run build && npm run e2e
 ```
 
-`check` runs types, lint and unit tests. `e2e` drives your installed Google Chrome (fake camera; phone viewport, plus one laptop run) through both funnels and verifies the records land in admin. It blanks every API key, so it tests the fallbacks and costs nothing.
+`check` runs types, lint and unit tests. `e2e` drives your installed Google Chrome (fake camera; phone viewport, plus one laptop run) through both funnels and verifies the records land in admin. It blanks the API keys and uses the local store. The first `npm run dev` or `npm run build` downloads the pinned English speech model, verifies its SHA-256 and prepares the worker in the ignored `public/speech/` folder. Subsequent runs reuse the verified file.
+
+For the sync regression on macOS, install FFmpeg and run the following after a build.
+
+```bash
+SYNC_TEST=1 npx playwright test sync
+```
+
+This test substitutes six known camera files in each of two flows. It uses the macOS Samantha voice and matching flashes, including files with delayed audio tracks. It runs local speech recognition, decodes the exported portrait MP4 and checks the speech, flashes and colored caption highlights through every cut. It never posts to production.
 
 Against production instead (the admin checks need `ADMIN_PASSWORD` set in Vercel to pass):
 
@@ -93,7 +101,7 @@ E2E_BASE_URL=https://vim-proof.vercel.app npx playwright test prod-smoke
 |---|---|---|---|
 | `ADMIN_PASSWORD` | Yes, in prod | Make one up (long; it also signs the admin cookie) | `/admin` locked in production. `vimproof` locally. |
 | `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` | Yes, before real use | Supabase, see above | Local JSON file. On Vercel: `/tmp`, lost on cold start. |
-| `OPENAI_API_KEY` | Recommended | platform.openai.com → API keys (paid, per minute of audio) | Browser speech recognition on Android/desktop Chrome. Typed captions on iPhone. |
+| `OPENAI_API_KEY` | Optional | platform.openai.com → API keys (paid, per minute of audio) | On-device English recognition with word times (Vosk). |
 | `NEXT_PUBLIC_BOOKING_URL` | Optional | Your Calendly or similar | Roadmap CTA opens an Instagram DM to @valonmarqs. |
 | `OPENAI_TRANSCRIBE_MODEL` | No | — | `whisper-1` |
 | `DATA_DIR` | Never on Vercel | — | Local file DB folder, `./.data` |
@@ -102,8 +110,8 @@ No Anthropic key. Nothing in the app calls an LLM.
 
 ## What falls back, honestly
 
-- **Transcription.** Whisper with real word timestamps if `OPENAI_API_KEY` is set. Otherwise Chrome's built-in speech recognition, live while recording (Android/desktop only; it's off on iPhone because it can fight the recorder for the mic). Otherwise the rep types captions or skips them. Without Whisper, word timing is estimated by spreading words evenly over the clip, so the highlighted word drifts a bit.
-- **Caption burn-in.** Done in the browser: the clips play through a canvas with captions drawn on, recorded with MediaRecorder. Real time, so the full cut (about 2 minutes with 5 answers) takes about 2 minutes to render, and each short about as long as it runs. No server video processing, no ffmpeg. If the phone can't do it, the rep gets the proof card PNG and the raw clips, and the answers still save.
+- **Transcription.** When configured, Whisper receives only mono 16 kHz WAV audio in chunks of up to 90 seconds. Otherwise a browser worker runs [Vosk small English US 0.15](https://alphacephei.com/vosk/models) on the recorded audio. The model is about 40 MB on first use and caches in browser storage when available. No second mic session. Both paths return clip-relative word times. Review recognition for names, amounts and noisy clips. Spelling changes keep the original times. New words and manually typed captions use estimates. If recognition fails, type captions or skip them.
+- **Export.** Full cuts and shorts are made on the device. [Mediabunny](https://mediabunny.dev/) and WebCodecs read source timestamps, including track offsets and silence. The renderer places each clip and title on one 30 fps timeline, with 1,600 mono audio samples per frame at 48 kHz. The same clip time selects the picture and the highlighted word. The first choice is H.264/AAC MP4, with VP8/Opus WebM where needed. Speed depends on the device. Older browsers can fall back to recording playback in real time using the same media element for sound and picture. Keep the page open. If export fails, the proof card and raw clips remain available and the answers still save.
 - **Video storage.** Videos are not uploaded. They stay on the phone and go out via the share sheet. Only the transcript, timings and metadata are stored. That keeps Vercel's request limits and storage costs out of the picture.
 - **Database.** Supabase if set, otherwise a JSON file (see the env table).
 - **Stats.** The rep types the amount and timeframe. Demo only: in the real version they come from payouts and the step goes away. Stored as `stats_source: typed` so real data can replace it.

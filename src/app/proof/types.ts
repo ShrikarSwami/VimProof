@@ -13,6 +13,7 @@ export type ClientTake = {
   durationSec: number;
   transcript: string;
   words: Word[];
+  originalWords?: Word[]; // keep recognition times intact across keystrokes
   source: TranscriptSource;
   status: "pending" | "done";
 };

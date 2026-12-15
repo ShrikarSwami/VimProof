@@ -1,10 +1,7 @@
 "use client";
-// Timeline renderer. Plays scenes (brand cards and recorded clips) through a 9:16 canvas,
-// burns in captions, adds subtle push-ins, and records canvas + audio with MediaRecorder.
-// Runs in real time on the phone: a 2-minute cut takes about 2 minutes.
+// Shared drawing for the full cut and one-answer shorts.
 import { pageAt, paginate, type CaptionPage } from "../captions";
 import type { Word } from "../types";
-import { decodeAudio } from "./audio";
 import { pickVideoMime } from "./media";
 import {
   ACCENT_TEXT,
@@ -104,9 +101,11 @@ export function zoomAt(t: number, dur: number, punches: number[]): number {
   return z;
 }
 
-function coverDraw(ctx: Ctx, v: HTMLVideoElement, zoom: number) {
-  const vw = v.videoWidth || 720;
-  const vh = v.videoHeight || 1280;
+type Picture = HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas;
+
+function coverDraw(ctx: Ctx, v: Picture, zoom: number) {
+  const vw = "videoWidth" in v ? v.videoWidth : v.width;
+  const vh = "videoHeight" in v ? v.videoHeight : v.height;
   const scale = Math.max(1080 / vw, 1920 / vh) * zoom;
   const dw = vw * scale;
   const dh = vh * scale;
@@ -176,7 +175,7 @@ function captions(ctx: Ctx, page: CaptionPage | null, t: number, k: Kit) {
     let x = 540 - total / 2;
     const y = baseY + li * lineH;
     line.forEach((w, i) => {
-      const live = t >= w.s && t <= w.e + 0.05;
+      const live = t >= w.s && t < w.e;
       ctx.lineWidth = 16;
       ctx.strokeStyle = "rgba(0,0,0,0.85)";
       ctx.strokeText(w.text, x, y);
@@ -193,30 +192,7 @@ function captions(ctx: Ctx, page: CaptionPage | null, t: number, k: Kit) {
   });
 }
 
-function waitFor(el: HTMLVideoElement, ev: string, ms = 8000): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const to = setTimeout(() => reject(new Error(`${ev} timeout`)), ms);
-    el.addEventListener(
-      ev,
-      () => {
-        clearTimeout(to);
-        resolve();
-      },
-      { once: true },
-    );
-  });
-}
-
-function frames(step: (elapsedSec: number) => boolean): Promise<void> {
-  const start = performance.now();
-  return new Promise((resolve) => {
-    const tick = () => {
-      if (step((performance.now() - start) / 1000)) return resolve();
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
-}
+export type BeginScene = (scene: Scene) => (t: number, picture?: Picture) => void;
 
 // ---- render ----
 
@@ -248,133 +224,118 @@ export async function renderTimeline(opts: {
   last.height = OUT_H;
   const snap = () => last.getContext("2d")!.drawImage(canvas, 0, 0);
 
-  const ac = opts.audio;
-  await ac.resume().catch(() => undefined);
-  const dest = ac.createMediaStreamDestination();
-  // Keep audio flowing through the silent cards. Without it Chrome's MP4 muxer drops the
-  // video frames before the first sound (the opener vanished) and the audio drifts.
-  const hum = ac.createOscillator();
-  const hush = ac.createGain();
-  hush.gain.value = 0.00001;
-  hum.connect(hush).connect(dest);
-  hum.start();
-  const clips = scenes.filter((s): s is Extract<Scene, { kind: "clip" }> => s.kind === "clip");
-  const buffers = new Map<RenderTake, AudioBuffer | null>();
-  await Promise.all(clips.map(async (c) => buffers.set(c.take, await decodeAudio(c.take.blob).catch(() => null))));
+  let done = 0;
+  let percent = -1;
+  const begin: BeginScene = (scene) => {
+    const offset = done;
+    const dur = scene.kind === "card" ? scene.dur : scene.take.durationSec;
+    done += dur;
+    const pages = scene.kind === "clip" ? paginate(scene.take.words) : [];
+    const punches = punchTimes(pages);
+    if (scene.kind === "card") snap();
+    return (t, picture) => {
+      if (scene.kind === "card") {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(last, 0, 0);
+        unit();
+        ctx.globalAlpha = Math.min(1, t / FADE_SEC);
+        scene.draw(ctx, t, kit);
+        ctx.globalAlpha = 1;
+      } else if (picture) {
+        coverDraw(ctx, picture, zoomAt(t, dur, punches));
+        band(ctx, kit);
+        captions(ctx, pageAt(pages, t), t, kit);
+        footer(ctx, kit);
+      }
+      const next = Math.min(99, Math.floor(100 * (offset + t) / total));
+      if (percent !== next) {
+        percent = next;
+        onProgress?.(percent / 100);
+      }
+    };
+  };
 
-  // Muted video element; sound comes from decoded buffers. If one failed to decode,
-  // that clip's own audio is routed through WebAudio instead.
+  let result: RenderResult;
+  try {
+    const { encode } = await import("./encode");
+    result = await encode(canvas, scenes, begin);
+  } catch (error) {
+    // Legacy Safari and devices with playback-only codecs can still export.
+    console.warn("Using real-time video export", error);
+    done = 0;
+    ctx.fillStyle = CARD_BLACK;
+    ctx.fillRect(0, 0, 1080, 1920);
+    result = await recordPlayback(canvas, scenes, begin, opts.audio);
+  }
+  onProgress?.(1);
+  return result;
+}
+
+// Compatibility path: the same media element feeds sound and picture.
+// Never start an independent AudioBuffer or retry with the sound muted.
+async function recordPlayback(canvas: HTMLCanvasElement, scenes: Scene[], begin: BeginScene, ac: AudioContext): Promise<RenderResult> {
+  await ac.resume();
+  const dest = ac.createMediaStreamDestination();
   const video = document.createElement("video");
   video.playsInline = true;
-  video.muted = true;
-  video.setAttribute("playsinline", "");
-  video.setAttribute("muted", "");
-  let elementSource: MediaElementAudioSourceNode | null = null;
-
+  const source = ac.createMediaElementSource(video);
+  source.connect(dest);
+  // Keep audio packets flowing through the silent cards.
+  const silence = ac.createConstantSource();
+  silence.offset.value = 0;
+  silence.connect(dest);
+  silence.start();
   const stream = canvas.captureStream(30);
-  dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+  stream.addTrack(dest.stream.getAudioTracks()[0]);
   const mime = pickVideoMime();
   const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000 });
   const chunks: Blob[] = [];
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  const stopped = new Promise<void>((r) => (rec.onstop = () => r()));
-
-  let done = 0;
-  const progress = (local: number) => onProgress?.(Math.min(0.99, (done + local) / total));
-  rec.start(500);
-
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  const stopped = new Promise<void>((resolve) => { rec.onstop = () => resolve(); });
+  const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+  const start = ac.currentTime;
   try {
+    rec.start();
     for (const scene of scenes) {
+      const draw = begin(scene);
       if (scene.kind === "card") {
-        snap();
-        await frames((el) => {
-          const t = Math.min(el, scene.dur);
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.drawImage(last, 0, 0);
-          unit();
-          ctx.globalAlpha = Math.min(1, t / FADE_SEC);
-          scene.draw(ctx, t, kit);
-          ctx.globalAlpha = 1;
-          progress(t);
-          return el >= scene.dur;
-        });
-        done += scene.dur;
+        const from = ac.currentTime;
+        while (ac.currentTime - from < scene.dur) {
+          draw(ac.currentTime - from);
+          await nextFrame();
+        }
         continue;
       }
-
-      const take = scene.take;
-      const url = URL.createObjectURL(take.blob);
-      const pages = paginate(take.words);
-      const punches = punchTimes(pages);
-      video.src = url;
-      video.load();
-      await waitFor(video, "loadeddata").catch(() => undefined);
-
-      const buf = buffers.get(take) ?? null;
-      let src: AudioBufferSourceNode | null = null;
-      if (buf) {
-        video.muted = true;
-        src = ac.createBufferSource();
-        src.buffer = buf;
-        src.connect(dest);
-      } else {
-        video.muted = false;
-        if (!elementSource) {
-          elementSource = ac.createMediaElementSource(video);
-          elementSource.connect(dest);
-        }
-      }
-      const playing = waitFor(video, "playing").catch(() => undefined);
-      await video.play().catch(() => {
-        video.muted = true; // autoplay with sound blocked: keep going silent rather than stall
-        return video.play();
-      });
-      await playing;
-      src?.start(0, Math.max(0, video.currentTime));
-
-      await new Promise<void>((resolve) => {
-        let finished = false;
-        const end = () => {
-          if (!finished) {
-            finished = true;
-            resolve();
-          }
-        };
-        video.onended = end;
-        const hardStop = setTimeout(end, (take.durationSec + 2) * 1000); // WebM sometimes never fires ended
-        void frames(() => {
-          if (finished) {
-            clearTimeout(hardStop);
-            return true;
-          }
-          const t = video.currentTime;
-          ctx.fillStyle = CARD_BLACK;
-          ctx.fillRect(0, 0, 1080, 1920);
-          coverDraw(ctx, video, zoomAt(t, take.durationSec, punches));
-          band(ctx, kit);
-          captions(ctx, pageAt(pages, t), t, kit);
-          footer(ctx, kit);
-          progress(Math.min(t, take.durationSec));
-          if (t >= take.durationSec + 0.25) end();
-          return false;
-        });
-      });
+      const url = URL.createObjectURL(scene.take.blob);
       try {
-        src?.stop();
-      } catch {
-        /* already stopped */
+        video.src = url;
+        await video.play();
+        let lastTime = -1, lastChange = performance.now();
+        // A wrapped MP4 last-frame duration can prevent ended from firing.
+        while (!video.ended && video.currentTime < scene.take.durationSec + 0.05) {
+          if (video.currentTime !== lastTime) {
+            lastTime = video.currentTime;
+            lastChange = performance.now();
+            draw(lastTime, video);
+          } else if (video.error || performance.now() - lastChange > 8000) {
+            throw new Error("Clip playback stalled");
+          }
+          await nextFrame();
+        }
+      } finally {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+        URL.revokeObjectURL(url);
       }
-      video.pause();
-      URL.revokeObjectURL(url);
-      done += take.durationSec;
     }
   } finally {
-    rec.stop();
-    await stopped;
-    hum.stop();
-    stream.getTracks().forEach((t) => t.stop());
+    if (rec.state !== "inactive") rec.stop();
+    silence.stop();
+    source.disconnect();
+    stream.getTracks().forEach((track) => track.stop());
   }
-  onProgress?.(1);
-  const outMime = (rec.mimeType || mime || "video/mp4").split(";")[0];
-  return { blob: new Blob(chunks, { type: outMime }), mime: outMime, width: OUT_W, height: OUT_H, durationSec: total };
+  await stopped;
+  const type = (rec.mimeType || mime || "video/mp4").split(";")[0];
+  return { blob: new Blob(chunks, { type }), mime: type, width: OUT_W, height: OUT_H, durationSec: ac.currentTime - start };
 }

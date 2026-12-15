@@ -7,16 +7,14 @@ import { ANSWER_CAP_SEC, ANSWER_TARGET_SEC, INTRO, INTRO_CAP_SEC, NUDGE_UNDER_SE
 import type { SegmentRole } from "@/lib/types";
 import { newId } from "@/lib/format";
 import { openCamera, stopStream, TakeRecorder, type DeviceType, type Take } from "@/lib/client/media";
-import { LiveTranscript, speechAvailable } from "@/lib/client/speech";
 
 type Mode = "opening" | "idle" | "recording" | "after";
 
-export type RecordedTake = Take & { id: string; role: SegmentRole; index: number; questionId: string | null; prompt: string; liveText: string };
+export type RecordedTake = Take & { id: string; role: SegmentRole; index: number; questionId: string | null; prompt: string };
 
 export default function Recorder(props: {
   name: string;
   questions: ProofQuestion[];
-  useBrowserSpeech: boolean;
   device: DeviceType;
   onTake: (t: RecordedTake) => void;
   onRemove: (ids: string[]) => void;
@@ -28,7 +26,6 @@ export default function Recorder(props: {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recRef = useRef<TakeRecorder | null>(null);
-  const speechRef = useRef<LiveTranscript | null>(null);
   const startedAt = useRef(0);
   const stageTakes = useRef<Map<number, string[]>>(new Map());
 
@@ -70,7 +67,6 @@ export default function Recorder(props: {
       cancelled = true;
       stopStream(streamRef.current);
       streamRef.current = null;
-      speechRef.current?.stop();
     };
   }, [onDenied, props.device]);
 
@@ -78,8 +74,6 @@ export default function Recorder(props: {
     const rec = recRef.current;
     if (!rec || !rec.recording) return;
     const take = await rec.stop();
-    const liveText = speechRef.current?.stop() ?? "";
-    speechRef.current = null;
     const id = newId("take");
     stageTakes.current.set(stage, [...(stageTakes.current.get(stage) ?? []), id]);
     onTake({
@@ -89,7 +83,6 @@ export default function Recorder(props: {
       index: stage,
       questionId: q?.id ?? null,
       prompt: addingTo && q ? q.nudge : q ? q.text : INTRO.text,
-      liveText,
     });
     setLastSec(take.durationSec);
     setAddingTo(false);
@@ -124,11 +117,6 @@ export default function Recorder(props: {
       return;
     }
     recRef.current = rec;
-    if (props.useBrowserSpeech && speechAvailable()) {
-      const s = new LiveTranscript();
-      s.start();
-      speechRef.current = s;
-    }
     startedAt.current = performance.now();
     setCropTip(false);
     setElapsed(0);

@@ -11,6 +11,8 @@ export type ClientTake = {
   blob: Blob;
   mime: string;
   durationSec: number;
+  fit?: boolean; // "Full frame": whole camera picture, blurred fill behind it, nothing cut
+  aspect?: number; // camera width / height
   transcript: string;
   words: Word[];
   originalWords?: Word[]; // keep recognition times intact across keystrokes

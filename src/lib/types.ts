@@ -31,7 +31,7 @@ export type Submission = {
   answerSec: number; // total recorded length
   videoSec: number; // length of the rendered full cut
   transcriptSource: TranscriptSource;
-  video: { mimeType: string; bytes: number; width: number; height: number } | null;
+  video: { mimeType: string; bytes: number; width: number; height: number; path?: string } | null; // path: stored file, if uploaded
   deviceType: "phone" | "laptop"; // what they recorded on
   device: string; // raw user agent
 };

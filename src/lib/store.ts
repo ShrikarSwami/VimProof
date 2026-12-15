@@ -7,10 +7,19 @@ import type { Lead, Submission } from "./types";
 
 export type StoreMode = "supabase" | "file" | "file-ephemeral";
 
+export type VideoTarget = { url: string; headers: Record<string, string>; path: string };
+export const VIDEO_MAX_BYTES = 50 * 1024 * 1024; // Supabase free plan's per-file cap
+export const VIDEO_BUCKET = "videos";
+
 export interface Store {
   mode: StoreMode;
   insertSubmission(s: Submission): Promise<void>;
+  getSubmission(id: string): Promise<Submission | null>;
   listSubmissions(): Promise<Submission[]>;
+  /** Where the browser should PUT the finished video. Throws when video storage isn't set up. */
+  videoTarget(id: string, mime: string): Promise<VideoTarget>;
+  /** A URL a browser can play the stored video from, or null. */
+  videoUrl(path: string): Promise<string | null>;
   upsertLead(l: Lead): Promise<void>;
   getLead(id: string): Promise<Lead | null>;
   listLeads(): Promise<Lead[]>;
@@ -26,7 +35,7 @@ function dataDir(): { dir: string; ephemeral: boolean } {
   return { dir: path.join(process.cwd(), ".data"), ephemeral: false };
 }
 
-class FileStore implements Store {
+export class FileStore implements Store {
   mode: StoreMode;
   private file: string;
   private queue: Promise<unknown> = Promise.resolve();
@@ -71,9 +80,23 @@ class FileStore implements Store {
       db.submissions.push(s);
     });
   }
+  async getSubmission(id: string) {
+    const db = await this.read();
+    return db.submissions.find((s) => s.id === id) ?? null;
+  }
   async listSubmissions() {
     const db = await this.read();
     return [...db.submissions].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  // Videos sit next to db.json and go through /api/videos/[id].
+  videoFile(id: string, ext: string) {
+    return path.join(path.dirname(this.file), "videos", `${id}.${ext}`);
+  }
+  async videoTarget(id: string, mime: string) {
+    return { url: `/api/videos/${id}`, headers: { "content-type": mime }, path: `${id}.${mime.includes("webm") ? "webm" : "mp4"}` };
+  }
+  async videoUrl(p: string) {
+    return `/api/videos/${p.replace(/\.\w+$/, "")}`;
   }
   upsertLead(l: Lead) {
     return this.mutate((db) => {
@@ -138,6 +161,21 @@ export class SupabaseStore implements Store {
       const res = await this.db.from("answers").upsert(rows);
       if (res.error) throw new Error(`supabase answers: ${res.error.message}`);
     }
+  }
+  async getSubmission(id: string) {
+    const { data, error } = await this.db.from("submissions").select("data").eq("id", id).maybeSingle();
+    if (error) throw new Error(`supabase submissions: ${error.message}`);
+    return (data?.data as Submission) ?? null;
+  }
+  async videoTarget(id: string, mime: string) {
+    const p = `${id}.${mime.includes("webm") ? "webm" : "mp4"}`;
+    const { data, error } = await this.db.storage.from(VIDEO_BUCKET).createSignedUploadUrl(p, { upsert: true });
+    if (error || !data) throw new Error(`supabase storage: ${error?.message ?? "no url"}`);
+    return { url: data.signedUrl, headers: { "content-type": mime, "x-upsert": "true" }, path: p };
+  }
+  async videoUrl(p: string) {
+    const { data, error } = await this.db.storage.from(VIDEO_BUCKET).createSignedUrl(p, 60 * 60 * 24);
+    return error || !data ? null : data.signedUrl;
   }
   async listSubmissions() {
     const { data, error } = await this.db

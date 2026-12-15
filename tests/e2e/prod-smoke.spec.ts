@@ -10,32 +10,26 @@ async function take(page: Page) {
   await page.getByTestId("record").click();
   await page.waitForTimeout(1200);
   await page.getByTestId("record").click();
-  await expect(page.getByTestId("after")).toBeVisible();
+  await expect(page.getByTestId("review")).toBeVisible();
+  await page.getByTestId("keep").click();
 }
 
-test("prod: proof submission saves (submissions + answers)", async ({ page }) => {
-  test.setTimeout(120_000);
+test("prod: proof submission saves (submissions + answers) and the video uploads", async ({ page }) => {
+  test.setTimeout(240_000);
   await page.goto("/proof");
   await page.getByLabel("Your name").fill("zztest proofcheck");
   await page.getByLabel("Amount in dollars").fill("1");
   await page.getByRole("button", { name: "Next" }).click();
-  await page.getByTestId("ready").click();
-  await page.waitForFunction(() => (document.querySelector("video")?.readyState ?? 0) >= 2);
-  await take(page);
-  await page.getByRole("button", { name: /Next · question/ }).click();
-  for (let i = 0; i < 5; i++) {
-    await take(page);
-    await page.getByRole("button", { name: i < 4 ? "Next" : "Finish", exact: true }).click();
-  }
-  await expect(page.getByRole("heading", { name: "Check your words." })).toBeVisible({ timeout: 20_000 });
-  await page.locator("textarea").nth(1).fill("Smoke test answer, safe to delete.");
-  await page.getByTestId("captions-next").click();
-  const saved = page.waitForResponse((r) => r.url().endsWith("/api/submissions") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Just the proof card" }).click();
+  await page.waitForFunction(() => ((document.querySelector("[data-testid=live]") as HTMLVideoElement)?.readyState ?? 0) >= 2);
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/submissions") && r.request().method() === "POST", { timeout: 180_000 });
+  for (let i = 0; i < 6; i++) await take(page);
   const res = await saved;
   expect(res.status()).toBe(200);
   console.log("submission id:", (await res.json()).id);
+  await expect(page.getByTestId("final-video")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("saved")).toHaveText("Saved to the playbook");
+  // Needs the "videos" storage bucket from schema.sql. Soft, so a missing bucket reports without hiding the rest.
+  await expect.soft(page.getByTestId("share-status"), "video upload to Supabase Storage").toHaveText("Link ready", { timeout: 60_000 });
 });
 
 test("prod: quiz lead saves and reads back (leads)", async ({ page }) => {

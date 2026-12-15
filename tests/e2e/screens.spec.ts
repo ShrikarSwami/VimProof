@@ -17,39 +17,28 @@ test("capture every screen and the rendered video", async ({ page }) => {
   await page.getByLabel("Amount in dollars").fill("5554");
   await shot("02-info");
   await page.getByRole("button", { name: "Next" }).click();
-  await page.waitForTimeout(700);
-  await shot("03-plan");
-  await page.getByTestId("ready").click();
-  await page.waitForFunction(() => (document.querySelector("video")?.readyState ?? 0) >= 2);
-  await shot("04-record-intro");
+  await page.waitForFunction(() => ((document.querySelector("[data-testid=live]") as HTMLVideoElement)?.readyState ?? 0) >= 2);
+  await shot("03-intro");
   const rec = async (ms: number) => {
     await page.getByTestId("record").click();
     await page.waitForTimeout(ms);
     await page.getByTestId("record").click();
-    await expect(page.getByTestId("after")).toBeVisible();
+    await expect(page.getByTestId("review")).toBeVisible();
   };
   await rec(2500);
-  await page.getByRole("button", { name: /Next · question/ }).click();
-  await shot("05-record-q1");
+  await page.waitForTimeout(600);
+  await shot("04-review");
+  await page.getByTestId("keep").click();
+  await shot("05-q1");
   for (let i = 0; i < 5; i++) {
     await rec(i === 0 ? 3000 : 1500);
-    if (i === 0) await shot("06-nudge");
-    await page.getByRole("button", { name: i < 4 ? "Next" : "Finish", exact: true }).click();
+    await page.getByTestId("keep").click();
   }
-  await expect(page.getByRole("heading", { name: "Check your words." })).toBeVisible({ timeout: 20_000 });
-  const boxes = page.locator("textarea");
-  await boxes.nth(0).fill("Hey, I'm Riker Pratt. I've been at Valon Marqs for 2 days.");
-  await boxes.nth(1).fill("He said we already have a guy. I said cool, how fast does he call back? 12 minutes later he signed.");
-  await shot("07-captions");
-  await page.getByTestId("captions-next").click();
-  await page.waitForTimeout(1500);
-  await shot("08-review");
-  await page.getByTestId("make").click();
   await page.waitForTimeout(1200);
-  await shot("09-render");
+  await shot("06-processing");
   await expect(page.getByTestId("final-video")).toBeVisible({ timeout: 90_000 });
   await page.waitForTimeout(800);
-  await page.screenshot({ path: path.join(dir!, "10-done.png"), fullPage: true });
+  await page.screenshot({ path: path.join(dir!, "07-final.png"), fullPage: true });
   const b64 = await page.getByTestId("final-video").evaluate(async (v: HTMLVideoElement) => {
     const blob = await (await fetch(v.src)).blob();
     const buf = new Uint8Array(await blob.arrayBuffer());

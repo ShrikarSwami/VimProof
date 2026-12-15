@@ -2,6 +2,7 @@
 // Shared drawing for the full cut and one-answer shorts.
 import { pageAt, paginate, type CaptionPage } from "../captions";
 import type { Word } from "../types";
+import { videoBitrate } from "./bitrate";
 import { pickVideoMime } from "./media";
 import {
   ACCENT_TEXT,
@@ -28,7 +29,7 @@ const S = OUT_W / 1080; // everything is drawn in 1080x1920 units
 const END_CARD_SEC = 2.8;
 const FADE_SEC = 0.3;
 
-export type RenderTake = { blob: Blob; words: Word[]; durationSec: number };
+export type RenderTake = { blob: Blob; words: Word[]; durationSec: number; fit?: boolean; aspect?: number }; // fit = Full frame
 
 type Ctx = CanvasRenderingContext2D;
 type Kit = { card: CardData; accent: Accent; fonts: Fonts; assets: CardAssets };
@@ -110,6 +111,34 @@ function coverDraw(ctx: Ctx, v: Picture, zoom: number) {
   const dw = vw * scale;
   const dh = vh * scale;
   ctx.drawImage(v, (1080 - dw) / 2, (1920 - dh) / 2 - (zoom - 1) * 300, dw, dh); // bias toward the face
+}
+
+/**
+ * Full frame: the whole camera picture, contained, over a blurred, darkened fill of itself.
+ * `picture` is either the source (native aspect) or a frame already contained into the output size.
+ */
+function fitDraw(ctx: Ctx, v: Picture, zoom: number, aspect?: number) {
+  const pw = "videoWidth" in v ? v.videoWidth : v.width;
+  const ph = "videoHeight" in v ? v.videoHeight : v.height;
+  const a = aspect && aspect > 0 ? aspect : pw / ph;
+  const sw = pw / ph > a ? ph * a : pw;
+  const sh = pw / ph > a ? ph : pw / a;
+  const sx = (pw - sw) / 2;
+  const sy = (ph - sh) / 2;
+  const bg = Math.max(1080 / sw, 1920 / sh) * 1.08;
+  ctx.fillStyle = CARD_BLACK;
+  ctx.fillRect(0, 0, 1080, 1920);
+  if (typeof (ctx as { filter?: unknown }).filter === "string") {
+    ctx.filter = "blur(36px) brightness(0.55)";
+    ctx.drawImage(v, sx, sy, sw, sh, (1080 - sw * bg) / 2, (1920 - sh * bg) / 2, sw * bg, sh * bg);
+    ctx.filter = "none";
+  } else {
+    ctx.globalAlpha = 0.35;
+    ctx.drawImage(v, sx, sy, sw, sh, (1080 - sw * bg) / 2, (1920 - sh * bg) / 2, sw * bg, sh * bg);
+    ctx.globalAlpha = 1;
+  }
+  const fg = Math.min(1080 / sw, 1920 / sh) * zoom;
+  ctx.drawImage(v, sx, sy, sw, sh, (1080 - sw * fg) / 2, (1920 - sh * fg) / 2, sw * fg, sh * fg);
 }
 
 function band(ctx: Ctx, k: Kit) {
@@ -242,7 +271,8 @@ export async function renderTimeline(opts: {
         scene.draw(ctx, t, kit);
         ctx.globalAlpha = 1;
       } else if (picture) {
-        coverDraw(ctx, picture, zoomAt(t, dur, punches));
+        if (scene.take.fit) fitDraw(ctx, picture, zoomAt(t, dur, punches), scene.take.aspect);
+        else coverDraw(ctx, picture, zoomAt(t, dur, punches));
         band(ctx, kit);
         captions(ctx, pageAt(pages, t), t, kit);
         footer(ctx, kit);
@@ -288,7 +318,7 @@ async function recordPlayback(canvas: HTMLCanvasElement, scenes: Scene[], begin:
   const stream = canvas.captureStream(30);
   stream.addTrack(dest.stream.getAudioTracks()[0]);
   const mime = pickVideoMime();
-  const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000 });
+  const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: videoBitrate(timelineSec(scenes)), audioBitsPerSecond: 128_000 });
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const stopped = new Promise<void>((resolve) => { rec.onstop = () => resolve(); });

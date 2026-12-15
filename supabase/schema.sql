@@ -58,3 +58,9 @@ alter table public.answers enable row level security;
 -- The server writes with the service role. Supabase usually grants this already; being explicit
 -- keeps it working on projects where new tables aren't auto-granted.
 grant select, insert, update, delete on public.submissions, public.answers, public.leads to service_role;
+
+-- Finished videos, for the "Send to boss" link. Private bucket: the server hands out short-lived
+-- signed URLs. 50 MB per file (the free plan's cap); the app lowers the bitrate on long cuts to fit.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('videos', 'videos', false, 52428800, array['video/mp4', 'video/webm'])
+on conflict (id) do nothing;

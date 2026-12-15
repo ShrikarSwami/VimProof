@@ -34,6 +34,9 @@ body {
   font-size: 18px;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+  /* Never let a phone browser inflate the type on its own. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 /* Every screen is a phone. dvh tracks mobile browser chrome. */
@@ -173,6 +176,40 @@ body {
   outline: none;
   border-radius: 0;
 }
+/* Phone-first sizing: the blocks above are laptop-comfortable; phones get a tighter set.
+   Big headings scale with the screen through clamp() in the markup. */
+@media (max-width: 480px) {
+  html,
+  body {
+    font-size: 16px;
+  }
+  .screen {
+    padding: max(env(safe-area-inset-top), 14px) 16px max(env(safe-area-inset-bottom), 16px);
+  }
+  .btn {
+    min-height: 52px;
+    font-size: 18px;
+    letter-spacing: 0.16em;
+  }
+  .btn-quiet {
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .chip {
+    min-height: 48px;
+    padding: 11px 14px;
+    font-size: 16px;
+  }
+  .field {
+    font-size: 19px;
+    padding: 8px 0;
+  }
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.26em;
+  }
+}
+
 .field:focus {
   border-color: #e5d3c7;
 }

@@ -202,7 +202,7 @@ export default function Recorder(props: {
               </span>
             )}
           </div>
-          <h2 className="heading mt-2 text-[36px] text-white" data-testid="cue">
+          <h2 className="heading mt-2 text-[clamp(22px,7.2vw,36px)] text-white" data-testid="cue">
             {addingTo && q ? q.nudge : q ? q.text : INTRO.text}
           </h2>
           {mode !== "after" && (
@@ -260,7 +260,7 @@ export default function Recorder(props: {
               {showNudge && q ? (
                 <>
                   <p className="micro text-white/60">{Math.round(lastSec)}s. Go one level deeper.</p>
-                  <p className="heading text-[30px] text-petal">{q.nudge}</p>
+                  <p className="heading text-[clamp(18px,6vw,30px)] text-petal">{q.nudge}</p>
                   <Btn
                     onClick={() => {
                       setAddingTo(true);

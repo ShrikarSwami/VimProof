@@ -30,6 +30,7 @@ test("laptop: frame + side nudge, WYSIWYG crop, 6 clips, 9:16 render, boss link,
 
   await page.getByLabel("Your name").fill("e2e laptop rep");
   await page.getByLabel("Amount in dollars").fill("3,210");
+  await page.getByTestId("proof-consent").check();
   await page.getByRole("button", { name: "Next" }).click();
 
   // Landscape webcam, center-cropped inside the centered 9:16 frame: what you see is the export's crop.

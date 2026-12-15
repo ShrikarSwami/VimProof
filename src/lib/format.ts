@@ -73,3 +73,8 @@ export function newId(prefix: string): string {
       : Math.random().toString(36).slice(2, 18);
   return `${prefix}_${rnd}`;
 }
+
+/** Phone or laptop from a user agent. Records keep only this, never the raw user agent (data minimization). */
+export function deviceClass(ua: string | null | undefined): "phone" | "laptop" {
+  return /Mobi|Android|iPhone|iPad|iPod/i.test(ua ?? "") ? "phone" : "laptop";
+}

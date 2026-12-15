@@ -60,7 +60,7 @@ function ownerRoadmap(a: Answers): Roadmap {
   const stat =
     timeFirst || n.leakMonthly < 300
       ? { value: `${n.hoursBack} HRS`, label: "a week back if the admin runs itself" }
-      : { value: `${money(n.leakMonthly)}/MO`, label: "walking out the door before anyone quotes it" };
+      : { value: `~${money(n.leakMonthly)}/MO`, label: "estimated from your answers: walking out the door before anyone quotes it" };
 
   let stage = "LEAKING LEADS";
   let diagnosis = "";
@@ -80,14 +80,14 @@ function ownerRoadmap(a: Answers): Roadmap {
       stage = "QUOTES DIE QUIET";
       diagnosis = `${Math.round(n.close * 10)} in 10 quotes close. The rest don't say no, they just stop answering, and you ${one(a, "followup") === "We chase till they answer" ? "chase by hand when you remember" : lower(one(a, "followup")) || "let them go"}. At ${money(n.ticket)} a job, every quote that goes quiet is real money.`;
       steps = [
-        { when: "01 · This week", title: "Same-day quote, every time", detail: "Quotes go out before you leave the driveway. Speed closes more than price." },
+        { when: "01 · This week", title: "Same-day quote, every time", detail: "Quotes go out before you leave the driveway. A fast quote reaches them while they still care." },
         { when: "02 · Next 30 days", title: "5-touch follow-up, automatic", detail: "Day 1, 2, 4, 7, 14: texts and a call reminder fire on their own until they book or say no." },
         { when: "03 · By day 90", title: "Track the close rate weekly", detail: "Close rate goes on the dashboard. If it drops, you know which step broke." },
       ];
       break;
     case "Too slow to respond":
       stage = "TOO SLOW";
-      diagnosis = `Your reply time is “${lower(speed) || "slow"}.” In ${nicheL}, the first company to text back usually gets the job. You're losing jobs to whoever answered faster, not to whoever's better.`;
+      diagnosis = `Your reply time is “${lower(speed) || "slow"}.” In ${nicheL}, the first company to text back often gets the job. You're losing jobs to whoever answered faster, not to whoever's better.`;
       steps = [
         { when: "01 · This week", title: "Missed-call text back", detail: "Every missed call gets an instant text: “On a job, what do you need done?” The lead stays warm while you work." },
         { when: "02 · Next 30 days", title: "AI answers in 60 seconds", detail: "Conversational AI qualifies the lead, gets photos and the address, and books the estimate on your calendar." },
@@ -108,7 +108,7 @@ function ownerRoadmap(a: Answers): Roadmap {
       diagnosis = `New hires quit when the job is chaos. Right now the business runs on ${stack.length ? stack.map(lower).join(" + ") : "your memory"}, so every new guy needs you to tell him what to do next.`;
       steps = [
         { when: "01 · This week", title: "Booking runs without you", detail: "Online booking and automatic confirmations, so the schedule doesn't depend on your phone." },
-        { when: "02 · Next 30 days", title: "Job checklists in the app", detail: "Each job type gets a checklist and before/after photo steps. Training takes days, not months." },
+        { when: "02 · Next 30 days", title: "Job checklists in the app", detail: "Each job type gets a checklist and before/after photo steps. New hires learn the job faster." },
         { when: "03 · By day 90", title: "Pay on the scoreboard", detail: "Crew sees jobs done and reviews earned. Good guys stay where they can see the score." },
       ];
       break;
@@ -182,7 +182,7 @@ function sellerRoadmap(a: Answers): Roadmap {
   return {
     audience: "seller",
     stage: one(a, "ai_level") === "Already selling AI services" ? "SCALE THE OFFER" : "CLOSER, NO VEHICLE",
-    stat: { value: `${money(three)}/MO`, label: `3 clients at ${money(price)}. That's the first milestone.` },
+    stat: { value: `${money(three)}/MO`, label: `if you sign 3 clients at ${money(price)}. A target, not a promise.` },
     headline: "Your skill is the scarce part.",
     diagnosis: diagnosisByBlocker[blocker] ?? `Pick ${nicheLine}, sell ${offer}, and close three retainers before you build anything else.`,
     steps: [

@@ -20,6 +20,7 @@ test("quiz: owner branch, 20 taps, contact gate, roadmap, lands in admin", async
   await expect(page.getByTestId("quiz-submit")).toBeDisabled();
   await page.getByLabel("Name").fill("e2e owner");
   await page.getByLabel("Phone").fill("305 555 0199");
+  await page.getByTestId("quiz-consent").check();
   await page.getByTestId("quiz-submit").click();
 
   const rm = page.getByTestId("roadmap");

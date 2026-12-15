@@ -19,6 +19,7 @@ test("prod: proof submission saves (submissions + answers) and the video uploads
   await page.goto("/proof");
   await page.getByLabel("Your name").fill("zztest proofcheck");
   await page.getByLabel("Amount in dollars").fill("1");
+  await page.getByTestId("proof-consent").check();
   await page.getByRole("button", { name: "Next" }).click();
   await page.waitForFunction(() => ((document.querySelector("[data-testid=live]") as HTMLVideoElement)?.readyState ?? 0) >= 2);
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/submissions") && r.request().method() === "POST", { timeout: 180_000 });
@@ -50,6 +51,7 @@ test("prod: quiz lead saves and reads back (leads)", async ({ page }) => {
   }
   await page.getByLabel("Name").fill("zztest quizcheck");
   await page.getByLabel("Phone").fill("305 555 0100");
+  await page.getByTestId("quiz-consent").check();
   const roadmap = page.waitForResponse((r) => /\/api\/leads\/[^/]+\/roadmap$/.test(r.url()));
   await page.getByTestId("quiz-submit").click();
   expect((await roadmap).status()).toBe(200); // the server reads the lead back from the DB to build this

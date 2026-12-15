@@ -214,7 +214,7 @@ body {
   border-color: #e5d3c7;
 }
 .field::placeholder {
-  color: rgba(255, 255, 255, 0.32);
+  color: rgba(255, 255, 255, 0.5); /* 3:1+ on navy (WCAG AA, large text) */
   font-weight: 400;
   font-style: italic;
 }
@@ -301,7 +301,7 @@ input[type="number"]::-webkit-outer-spin-button {
     opacity: 1;
   }
   50% {
-    opacity: 0.55;
+    opacity: 0.8; /* never fades below readable contrast */
   }
 }
 .eyebrow-pulse {
@@ -314,4 +314,74 @@ input[type="number"]::-webkit-outer-spin-button {
   .eyebrow-pulse {
     animation: none;
   }
+}
+
+/* ---------- legal pages ---------- */
+.legal h2 {
+  font-family: var(--font-bebas), "Arial Narrow", sans-serif;
+  font-size: 26px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-top: 28px;
+}
+.legal p {
+  margin-top: 10px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.85);
+}
+.legal a {
+  color: #e5d3c7;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- keyboard focus ---------- */
+/* Mouse and touch users see nothing new; keyboard users always see where they are. */
+:focus-visible {
+  outline: 2px solid #e5d3c7;
+  outline-offset: 3px;
+}
+.btn-primary:focus-visible {
+  outline-color: #ffffff;
+}
+
+/* ---------- consent checkbox ---------- */
+.consent {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  cursor: pointer;
+}
+.consent input {
+  appearance: none;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border: 1.5px solid #e5d3c7;
+  background: transparent;
+  display: grid;
+  place-content: center;
+}
+.consent input:checked {
+  background: #e5d3c7;
+}
+.consent input:checked::after {
+  content: "";
+  width: 12px;
+  height: 7px;
+  border-left: 2.5px solid #011c3a;
+  border-bottom: 2.5px solid #011c3a;
+  transform: translateY(-2px) rotate(-45deg);
+}
+.consent span {
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.75);
+}
+.consent a {
+  color: #e5d3c7;
+  text-decoration: underline;
 }

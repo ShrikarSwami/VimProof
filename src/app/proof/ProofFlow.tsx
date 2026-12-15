@@ -8,6 +8,7 @@ import { formatMoney, newId, parseAmountToCents, payPeriod, TIMEFRAMES, timefram
 import { pickSet, STORY_MAX_SEC, swapQuestion, type ProofQuestion } from "@/lib/questions";
 import { retime } from "@/lib/captions";
 import type { TranscriptSource } from "@/lib/types";
+import { CONSENT } from "@/lib/legal";
 import { canRecord, deviceType, download, extFor, probeDuration, shareOrDownload, type DeviceType } from "@/lib/client/media";
 import { renderSVG } from "uqr";
 import { transcribeVideo } from "@/lib/client/audio";
@@ -92,6 +93,7 @@ export default function ProofFlow() {
   const [saved, setSaved] = useState<"no" | "saving" | "yes" | "failed">("no");
   const [share, setShare] = useState<Share>({ status: "idle" });
   const [showLink, setShowLink] = useState(false);
+  const [agreed, setAgreed] = useState(false); // playbook + video consent, never pre-ticked
   const [toast, setToast] = useState<string | null>(null);
   const [device, setDevice] = useState<DeviceType>("phone"); // real value set on mount, never at prerender
   const [nudgeOff, setNudgeOff] = useState(false);
@@ -204,6 +206,7 @@ export default function ProofFlow() {
           amountCents,
           timeframe: tf,
           deviceType: device,
+          consent: agreed,
           questionIds: set.map((q) => q.id),
           videoSec: video ? video.durationSec : 0,
           transcriptSource: source,
@@ -483,6 +486,8 @@ export default function ProofFlow() {
           amountCents={amountCents}
           tf={tf}
           setTf={setTf}
+          agreed={agreed}
+          setAgreed={setAgreed}
           onNext={() => {
             localStorage.setItem(LS.name, cleanName(name));
             localStorage.setItem(LS.tf, tf);
@@ -734,15 +739,17 @@ function InfoForm(props: {
   amountCents: number | null;
   tf: string;
   setTf: (v: string) => void;
+  agreed: boolean;
+  setAgreed: (v: boolean) => void;
   onNext: () => void;
 }) {
-  const { name, amountCents } = props;
+  const { name, amountCents, agreed } = props;
   return (
     <form
       className="absolute inset-0 flex flex-col overflow-y-auto bg-prussian px-[7cqw] pb-[6cqw] pt-[6cqw]"
       onSubmit={(e) => {
         e.preventDefault();
-        if (cleanName(name) && amountCents) props.onNext();
+        if (cleanName(name) && amountCents && agreed) props.onNext();
       }}
     >
       <Eyebrow>Proof of work</Eyebrow>
@@ -781,9 +788,16 @@ function InfoForm(props: {
       </div>
       <p className="micro mt-[4cqw] leading-relaxed text-white/45">Demo: you type it. The real version pulls it from payouts.</p>
 
+      <label className="consent mt-[5cqw] shrink-0">
+        <input type="checkbox" checked={agreed} onChange={(e) => props.setAgreed(e.target.checked)} data-testid="proof-consent" />
+        <span>
+          {CONSENT.proof} <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link>
+        </span>
+      </label>
+
       <div className="mt-auto pt-[5cqw]">
-        <button type="submit" className="btn btn-primary" disabled={!cleanName(name) || !amountCents}>
-          Next
+        <button type="submit" className="btn btn-primary" disabled={!cleanName(name) || !amountCents || !agreed}>
+          {!cleanName(name) ? "Add your name" : !amountCents ? "Add the amount" : !agreed ? "Tick the box above" : "Next"}
         </button>
       </div>
     </form>

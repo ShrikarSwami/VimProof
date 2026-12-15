@@ -1,4 +1,5 @@
-import { cleanName, newId } from "@/lib/format";
+import { cleanName, deviceClass, newId } from "@/lib/format";
+import { consentRecord } from "@/lib/legal";
 import { getQuestion } from "@/lib/questions";
 import { getStore } from "@/lib/store";
 import type { SegmentRecord, Submission, TranscriptSource, Word } from "@/lib/types";
@@ -44,6 +45,8 @@ export async function POST(req: Request) {
   const name = cleanName(str(b.name, 60));
   const amountCents = Math.round(num(b.amountCents, 0, 10_000_000_000));
   const segs = segments(b.segments);
+  // Playbook + video consent (incl. 13+) is required, and the exact wording is kept with the record.
+  if (b.consent !== true) return Response.json({ error: "consent required" }, { status: 422 });
   if (!name || !amountCents || !segs.length) return Response.json({ error: "name, amount and at least one clip are required" }, { status: 422 });
 
   const questionIds = (Array.isArray(b.questionIds) ? b.questionIds : [])
@@ -52,6 +55,7 @@ export async function POST(req: Request) {
     .slice(0, 5);
   const src = SOURCES.includes(b.transcriptSource as TranscriptSource) ? (b.transcriptSource as TranscriptSource) : "none";
   const v = b.video as Record<string, unknown> | null | undefined;
+  const kind = b.deviceType === "laptop" || b.deviceType === "phone" ? b.deviceType : deviceClass(req.headers.get("user-agent"));
 
   const sub: Submission = {
     id: /^sub_[a-z0-9]{8,24}$/.test(str(b.id, 40)) ? str(b.id, 40) : newId("sub"),
@@ -75,8 +79,9 @@ export async function POST(req: Request) {
           ...(/^sub_[a-z0-9]{8,24}\.(mp4|webm)$/.test(str(v.path, 60)) ? { path: str(v.path, 60) } : {}),
         }
       : null,
-    deviceType: b.deviceType === "laptop" || b.deviceType === "phone" ? b.deviceType : guessDevice(req.headers.get("user-agent")),
-    device: str(req.headers.get("user-agent"), 300),
+    deviceType: kind,
+    device: kind, // never the raw user agent
+    consent: consentRecord("proof"),
   };
 
   if (sub.video?.path && !sub.video.path.startsWith(`${sub.id}.`)) delete sub.video.path; // only its own file
@@ -88,9 +93,4 @@ export async function POST(req: Request) {
     return Response.json({ error: "save failed" }, { status: 500 });
   }
   return Response.json({ id: sub.id });
-}
-
-/** Fallback when the client didn't say: mobile UA means phone. */
-function guessDevice(ua: string | null): "phone" | "laptop" {
-  return /Mobi|Android|iPhone|iPad|iPod/i.test(ua ?? "") ? "phone" : "laptop";
 }

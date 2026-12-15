@@ -22,8 +22,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   width: "device-width",
-  initialScale: 1,
-  maximumScale: 1,
+  initialScale: 1, // no maximumScale: people must be able to pinch-zoom (WCAG 1.4.4)
   viewportFit: "cover",
   themeColor: "#011C3A",
 };

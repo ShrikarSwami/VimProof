@@ -13,6 +13,8 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: LIVE || `http://localhost:${PORT}`,
+    // Storage notice already dismissed, like a returning visitor. notice.spec covers the banner itself.
+    storageState: { cookies: [], origins: [{ origin: LIVE || `http://localhost:${PORT}`, localStorage: [{ name: "vp_notice", value: "1" }] }] },
     ...devices["Pixel 7"],
     // System Chrome: has H.264/AAC like a real phone browser. Temp profile, never the user's.
     channel: "chrome",

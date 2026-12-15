@@ -1,4 +1,5 @@
 import { cleanHandle, cleanName, cleanPhone, isEmail } from "@/lib/format";
+import { consentRecord } from "@/lib/legal";
 import { sanitizeAnswers } from "@/lib/quiz";
 import { rulesRoadmap } from "@/lib/roadmap";
 import { getStore } from "@/lib/store";
@@ -22,8 +23,12 @@ export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/road
     return Response.json({ error: "Name plus a phone or email." }, { status: 422 });
   }
 
+  // Contact consent (incl. 13+) is required, and the exact wording they saw is kept with the lead.
+  if (b?.consent !== true) return Response.json({ error: "Tick the box to continue." }, { status: 422 });
+
   lead.answers = { ...lead.answers, ...sanitizeAnswers(lead.audience, b?.answers) };
   lead.contact = contact;
+  lead.consent = consentRecord("lead");
   lead.updatedAt = new Date().toISOString();
   await store.upsertLead(lead);
 

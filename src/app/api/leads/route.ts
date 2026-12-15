@@ -1,4 +1,4 @@
-import { newId } from "@/lib/format";
+import { deviceClass, newId } from "@/lib/format";
 import { isAudience } from "@/lib/quiz";
 import { getStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     contact: null,
     roadmap: null,
     source: String(b.source ?? "").slice(0, 120),
-    device: String(req.headers.get("user-agent") ?? "").slice(0, 300),
+    device: deviceClass(req.headers.get("user-agent")),
   };
   try {
     await getStore().upsertLead(lead);

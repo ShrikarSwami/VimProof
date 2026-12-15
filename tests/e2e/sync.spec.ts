@@ -77,6 +77,7 @@ for (const portrait of [true, false]) {
       if (!portrait) await page.getByTestId("use-laptop").click();
       await page.getByLabel("Your name").fill("Sync Check");
       await page.getByLabel("Amount in dollars").fill("300");
+      await page.getByTestId("proof-consent").check();
       await page.getByRole("button", { name: "Next" }).click();
       for (let i = 0; i < 6; i++) {
         await page.getByTestId("record").click();

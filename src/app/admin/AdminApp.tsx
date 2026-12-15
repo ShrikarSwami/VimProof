@@ -49,6 +49,14 @@ export default function AdminApp() {
     void load();
   };
 
+  // Data deletion requests: permanent, so it asks first and names who.
+  const remove = async (kind: "lead" | "submission", id: string, who: string) => {
+    if (!confirm(`Delete ${who} for good? This can't be undone.`)) return;
+    const r = await fetch(`/api/admin/records?kind=${kind}&id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!r.ok) return alert("Delete failed. Try again.");
+    void load();
+  };
+
   const logout = async () => {
     await fetch("/api/admin/logout", { method: "POST" });
     setData(null);
@@ -170,10 +178,11 @@ export default function AdminApp() {
                       <p className="micro text-white/50">
                         {g.role === "intro" ? "Intro" : g.role === "upload" ? "Upload" : `Q${g.index}`} · {Math.round(g.durationSec)}s · {g.source} — {g.prompt}
                       </p>
-                      <p className="mt-1 whitespace-pre-wrap text-white/85">{g.transcript || <span className="text-white/35">(no transcript)</span>}</p>
+                      <p className="mt-1 whitespace-pre-wrap text-white/85">{g.transcript || <span className="text-white/60">(no transcript)</span>}</p>
                     </div>
                   ))}
                 </div>
+                <DeleteBtn onClick={() => void remove("submission", s.id, s.name)} />
               </div>
             </details>
           ))}
@@ -197,13 +206,15 @@ export default function AdminApp() {
                   </p>
                 )}
                 {l.source && <p className="micro mt-1 text-white/50">source: {l.source}</p>}
+                {l.consent && <p className="micro mt-1 text-white/50">consent: {when(l.consent.at)} · v{l.consent.version}</p>}
+                <DeleteBtn onClick={() => void remove("lead", l.id, l.contact?.name || "this lead")} />
                 {l.roadmap && (
                   <div className="mt-3 text-white/80">
                     <p className="heading text-[22px]">
                       {l.roadmap.stage} · {l.roadmap.headline}
                     </p>
                     <p className="mt-1">{l.roadmap.diagnosis}</p>
-                    <p className="micro mt-1 text-white/45">by {l.roadmap.generatedBy}</p>
+                    <p className="micro mt-1 text-white/60">by {l.roadmap.generatedBy}</p>
                   </div>
                 )}
                 {l.audience && (
@@ -211,7 +222,7 @@ export default function AdminApp() {
                     {QUIZ[l.audience].map((q) =>
                       l.answers[q.id] === undefined ? null : (
                         <div key={q.id}>
-                          <dt className="micro text-white/45">{q.q}</dt>
+                          <dt className="micro text-white/60">{q.q}</dt>
                           <dd>{Array.isArray(l.answers[q.id]) ? (l.answers[q.id] as string[]).join(", ") : (l.answers[q.id] as string)}</dd>
                         </div>
                       ),
@@ -258,4 +269,12 @@ function Export({ href, children }: { href: string; children: React.ReactNode })
 }
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="italic-sub border border-dashed border-petal/20 p-6 text-center text-white/55">{children}</p>;
+}
+
+function DeleteBtn({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="micro mt-4 min-h-11 border border-proof-red/60 px-4 text-proof-red">
+      Delete (data request)
+    </button>
+  );
 }

@@ -15,6 +15,7 @@ test("capture every screen and the rendered video", async ({ page }) => {
   await page.goto("/proof");
   await page.getByLabel("Your name").fill("Riker Pratt");
   await page.getByLabel("Amount in dollars").fill("5554");
+  await page.getByTestId("proof-consent").check();
   await shot("02-info");
   await page.getByRole("button", { name: "Next" }).click();
   await page.waitForFunction(() => ((document.querySelector("[data-testid=live]") as HTMLVideoElement)?.readyState ?? 0) >= 2);
@@ -66,6 +67,7 @@ test("capture every screen and the rendered video", async ({ page }) => {
   }
   await page.getByLabel("Name").fill("Dana Lopez");
   await page.getByLabel("Phone").fill("3055550100");
+  await page.getByTestId("quiz-consent").check();
   await shot("15-quiz-teaser");
   await page.getByTestId("quiz-submit").click();
   await expect(page.getByTestId("roadmap")).toBeVisible({ timeout: 30_000 });

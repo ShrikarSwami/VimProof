@@ -38,10 +38,23 @@ export function canRecord(): boolean {
   return typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
 }
 
-export async function openCamera(): Promise<MediaStream> {
+export type DeviceType = "phone" | "laptop";
+
+/** Phone/tablet vs laptop/desktop. UA first, then touch + coarse pointer (iPadOS says it's a Mac). */
+export function deviceType(): DeviceType {
+  if (typeof navigator === "undefined") return "phone";
+  const uaMobile = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile;
+  if (uaMobile || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || isIOS()) return "phone";
+  const coarse = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+  return coarse && navigator.maxTouchPoints > 0 ? "phone" : "laptop";
+}
+
+/** Phones ask for portrait. Laptops ask for the webcam's native landscape, so the 9:16 center crop is predictable. */
+export async function openCamera(kind: DeviceType = "phone"): Promise<MediaStream> {
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const size = kind === "laptop" ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : { width: { ideal: 1080 }, height: { ideal: 1920 } };
   const tries: MediaStreamConstraints[] = [
-    { audio, video: { facingMode: "user", width: { ideal: 1080 }, height: { ideal: 1920 }, frameRate: { ideal: 30 } } },
+    { audio, video: { facingMode: "user", ...size, frameRate: { ideal: 30 } } },
     { audio, video: { facingMode: "user" } },
     { audio: true, video: true },
   ];

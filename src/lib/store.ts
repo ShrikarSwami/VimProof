@@ -109,6 +109,7 @@ class SupabaseStore implements Store {
       question_ids: s.questionIds,
       transcript: s.transcript,
       answer_sec: s.answerSec,
+      device_type: s.deviceType,
       data: s,
     });
     if (error) throw new Error(`supabase submissions: ${error.message}`);

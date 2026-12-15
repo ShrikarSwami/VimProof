@@ -6,7 +6,7 @@ import { Btn, Eyebrow } from "@/components/ui";
 import { ANSWER_CAP_SEC, ANSWER_TARGET_SEC, INTRO, INTRO_CAP_SEC, NUDGE_UNDER_SEC, SUBLINE, type ProofQuestion } from "@/lib/questions";
 import type { SegmentRole } from "@/lib/types";
 import { newId } from "@/lib/format";
-import { openCamera, stopStream, TakeRecorder, type Take } from "@/lib/client/media";
+import { openCamera, stopStream, TakeRecorder, type DeviceType, type Take } from "@/lib/client/media";
 import { LiveTranscript, speechAvailable } from "@/lib/client/speech";
 
 type Mode = "opening" | "idle" | "recording" | "after";
@@ -17,6 +17,7 @@ export default function Recorder(props: {
   name: string;
   questions: ProofQuestion[];
   useBrowserSpeech: boolean;
+  device: DeviceType;
   onTake: (t: RecordedTake) => void;
   onRemove: (ids: string[]) => void;
   onSwap: (index: number) => void;
@@ -38,6 +39,9 @@ export default function Recorder(props: {
   const [nudged, setNudged] = useState<Set<number>>(new Set());
   const [showNudge, setShowNudge] = useState(false);
   const [addingTo, setAddingTo] = useState(false);
+  const laptop = props.device === "laptop";
+  const [aspect, setAspect] = useState(16 / 9); // the webcam's real shape, read once it's live
+  const [cropTip, setCropTip] = useState(laptop); // the one-time "sides get cut" warning
 
   const total = questions.length;
   const q = stage > 0 ? questions[stage - 1] : null;
@@ -47,7 +51,7 @@ export default function Recorder(props: {
   // Open the camera once for the whole session.
   useEffect(() => {
     let cancelled = false;
-    openCamera()
+    openCamera(props.device)
       .then((stream) => {
         if (cancelled) return stopStream(stream);
         streamRef.current = stream;
@@ -68,7 +72,7 @@ export default function Recorder(props: {
       streamRef.current = null;
       speechRef.current?.stop();
     };
-  }, [onDenied]);
+  }, [onDenied, props.device]);
 
   const stop = useCallback(async () => {
     const rec = recRef.current;
@@ -126,6 +130,7 @@ export default function Recorder(props: {
       speechRef.current = s;
     }
     startedAt.current = performance.now();
+    setCropTip(false);
     setElapsed(0);
     setShowNudge(false);
     setMode("recording");
@@ -152,10 +157,46 @@ export default function Recorder(props: {
 
   return (
     <div className="fixed inset-0 z-10 bg-pitch">
-      <video ref={videoRef} className="absolute inset-0 h-full w-full -scale-x-100 object-cover" playsInline muted autoPlay />
-      <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 177.8" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <ellipse cx="50" cy="80" rx="29" ry="38" fill="none" stroke="rgba(229,211,199,0.35)" strokeWidth="0.4" strokeDasharray="1.5 1.5" />
-      </svg>
+      {laptop ? (
+        // Laptop: show the whole landscape frame, dim the sides that the 9:16 crop throws away.
+        <div className="absolute inset-0 flex items-center justify-center bg-pitch">
+          <div
+            className="relative overflow-hidden"
+            style={{ aspectRatio: String(aspect), width: `min(100vw, calc(100dvh * ${aspect.toFixed(4)}))` }}
+            data-testid="laptop-frame"
+          >
+            <video
+              ref={videoRef}
+              className="absolute inset-0 h-full w-full -scale-x-100 object-cover"
+              playsInline
+              muted
+              autoPlay
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                if (v.videoWidth && v.videoHeight) setAspect(v.videoWidth / v.videoHeight);
+              }}
+            />
+            {aspect > 9 / 16 + 0.01 && (
+              <div
+                className="pointer-events-none absolute inset-y-0 left-1/2 aspect-[9/16] h-full -translate-x-1/2 border-x-2 border-dashed border-petal/80 shadow-[0_0_0_9999px_rgba(1,8,18,0.62)]"
+                data-testid="safe-zone"
+                aria-hidden="true"
+              >
+                <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 177.8" preserveAspectRatio="none">
+                  <ellipse cx="50" cy="80" rx="29" ry="38" fill="none" stroke="rgba(229,211,199,0.35)" strokeWidth="0.4" strokeDasharray="1.5 1.5" />
+                </svg>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          <video ref={videoRef} className="absolute inset-0 h-full w-full -scale-x-100 object-cover" playsInline muted autoPlay />
+          <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 177.8" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <ellipse cx="50" cy="80" rx="29" ry="38" fill="none" stroke="rgba(229,211,199,0.35)" strokeWidth="0.4" strokeDasharray="1.5 1.5" />
+          </svg>
+        </>
+      )}
 
       <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/85 via-black/55 to-transparent px-5 pb-16 pt-[max(env(safe-area-inset-top),16px)]">
         <div className="mx-auto max-w-[480px]">
@@ -190,6 +231,11 @@ export default function Recorder(props: {
 
           {(mode === "idle" || mode === "recording") && (
             <div className="flex flex-col items-center pb-2">
+              {cropTip && mode === "idle" && (
+                <p className="micro mb-4 border border-petal/50 bg-black/60 px-3 py-2 text-center text-petal" role="note" data-testid="crop-tip">
+                  Keep your face inside the lines, the sides get cut.
+                </p>
+              )}
               <p className="micro mb-4 text-white/60">
                 {mode === "recording" ? `Aim for ~${target}s · stops at ${cap}s · tap to stop` : "Tap to record"}
               </p>

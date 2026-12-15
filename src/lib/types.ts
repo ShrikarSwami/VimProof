@@ -32,7 +32,8 @@ export type Submission = {
   videoSec: number; // length of the rendered full cut
   transcriptSource: TranscriptSource;
   video: { mimeType: string; bytes: number; width: number; height: number } | null;
-  device: string;
+  deviceType: "phone" | "laptop"; // what they recorded on
+  device: string; // raw user agent
 };
 
 export type Audience = "owner" | "seller" | "learner";

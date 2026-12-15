@@ -10,7 +10,7 @@ const sub: Submission = {
     { role: "answer", index: 1, questionId: "almost-died", prompt: "x", durationSec: 30, transcript: "words", words: [], source: "manual" },
     { role: "answer", index: 2, questionId: "no-to-yes", prompt: "y", durationSec: 10, transcript: "  ", words: [], source: "manual" },
   ],
-  transcript: "words", answerSec: 46, videoSec: 60, transcriptSource: "manual", video: null, device: "",
+  transcript: "words", answerSec: 46, videoSec: 60, transcriptSource: "manual", video: null, deviceType: "laptop", device: "",
 };
 
 describe("exports", () => {

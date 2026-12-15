@@ -113,6 +113,11 @@ export default function AdminApp() {
         <Stat value={complete} label="Leads w/ contact" />
         <Stat value={data.leads.length - complete} label="Quiz drop-offs" />
       </div>
+      {data.submissions.length > 0 && (
+        <p className="micro mt-3 text-white/55" data-testid="device-split">
+          Recorded on: {data.submissions.filter((s) => s.deviceType === "phone").length} phone · {data.submissions.filter((s) => s.deviceType === "laptop").length} laptop
+        </p>
+      )}
 
       <div className="mt-8 flex flex-wrap items-center gap-2">
         <Tab on={tab === "proof"} onClick={() => setTab("proof")}>
@@ -157,7 +162,7 @@ export default function AdminApp() {
               </summary>
               <div className="border-t border-petal/15 p-4 text-[16px]">
                 <p className="micro text-white/50">
-                  {s.segments.length} clips · {s.statsSource === "typed" ? "stats typed by rep (demo)" : "stats verified"}
+                  {s.segments.length} clips · {s.deviceType === "laptop" ? "laptop" : s.deviceType === "phone" ? "phone" : "device ?"} · {s.statsSource === "typed" ? "stats typed by rep (demo)" : "stats verified"}
                 </p>
                 <div className="mt-4 flex flex-col gap-3">
                   {s.segments.map((g, i) => (

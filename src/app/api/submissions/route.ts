@@ -67,6 +67,7 @@ export async function POST(req: Request) {
     videoSec: num(b.videoSec, 0, 3600),
     transcriptSource: src,
     video: v ? { mimeType: str(v.mimeType, 60), bytes: num(v.bytes), width: num(v.width, 0, 8000), height: num(v.height, 0, 8000) } : null,
+    deviceType: b.deviceType === "laptop" || b.deviceType === "phone" ? b.deviceType : guessDevice(req.headers.get("user-agent")),
     device: str(req.headers.get("user-agent"), 300),
   };
 
@@ -77,4 +78,9 @@ export async function POST(req: Request) {
     return Response.json({ error: "save failed" }, { status: 500 });
   }
   return Response.json({ id: sub.id });
+}
+
+/** Fallback when the client didn't say: mobile UA means phone. */
+function guessDevice(ua: string | null): "phone" | "laptop" {
+  return /Mobi|Android|iPhone|iPad|iPod/i.test(ua ?? "") ? "phone" : "laptop";
 }

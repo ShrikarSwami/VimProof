@@ -2,20 +2,22 @@
 // The Valon Marqs "PROOF OF WORK" check card, drawn on canvas.
 // Anatomy copied from the live Receipts cards (DESIGN_LANGUAGE.md section 4). Units are a 1080x1920 frame.
 
-export type Accent = "red" | "blue" | "green" | "white";
+// No red: on a money card, red reads as a loss. Green (money in) leads, then gold (a win, and close to
+// the brand's petal), blue, and white.
+export type Accent = "green" | "gold" | "blue" | "white";
 
 export const ACCENTS: Record<Accent, string> = {
-  red: "#E0544C",
+  green: "#2E9E5B",
+  gold: "#C9A24A",
   blue: "#3A6BD4",
-  green: "#1A6B3A",
   white: "#EDEBE0",
 };
 
-// Green is dark on card-black. Captions and small text get a lifted version so they stay readable.
+// Lifted shades for the amount, captions and small text, so they stay readable on card-black.
 export const ACCENT_TEXT: Record<Accent, string> = {
-  red: "#E0544C",
+  green: "#3DBA6E",
+  gold: "#D9B45E",
   blue: "#5A86E0",
-  green: "#3FA66A",
   white: "#EDEBE0",
 };
 

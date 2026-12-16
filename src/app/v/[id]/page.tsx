@@ -22,7 +22,7 @@ function Shell({ children, aside, below }: { children?: React.ReactNode; aside?:
   return (
     <main>
       <Stage top={<Wordmark className="h-6" />} aside={aside} below={below}>
-        {children ?? <div className="absolute inset-0 bg-[#0a0a0b]" />}
+        {children ?? <div className="absolute inset-0 bg-prussian" />}
       </Stage>
     </main>
   );

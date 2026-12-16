@@ -16,7 +16,6 @@ export const SUBLINE = "Win or lose. Skip their name.";
 export const INTRO = {
   text: "Introduce yourself.",
   cue: "Your name, and how long you've been at Valon Marqs.",
-  example: "Hey, I'm Shrikar Swami. I've been at Valon Marqs for 2 days.",
 };
 
 export const QUESTIONS_PER_REP = 5;

@@ -25,7 +25,7 @@ type ShortState = { status: "idle" | "rendering" | "ready" | "failed"; progress:
 type Share = { status: "idle" | "uploading" | "ready" | "failed"; url?: string };
 
 const LS = { done: "vp_done", name: "vp_name", tf: "vp_tf", count: "vp_count" };
-const ACCENT_ORDER: Accent[] = ["red", "blue", "green", "white"];
+const ACCENT_ORDER: Accent[] = ["green", "gold", "blue", "white"];
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024; // matches the server and the storage bucket
 
 function readList(k: string): string[] {
@@ -83,7 +83,7 @@ export default function ProofFlow() {
   const [set, setSet] = useState<ProofQuestion[]>([]);
   const [blocked, setBlocked] = useState<"denied" | "unsupported" | "error">("denied");
   const [takes, setTakesState] = useState<ClientTake[]>([]);
-  const [accent, setAccent] = useState<Accent>("red");
+  const [accent, setAccent] = useState<Accent>("green");
   const [cardUrl, setCardUrl] = useState<string | null>(null);
   const [step, setStep] = useState<"captions" | "cut">("captions");
   const [progress, setProgress] = useState(0);
@@ -107,6 +107,13 @@ export default function ProofFlow() {
   const busy = useRef(false); // one render at a time
 
   useEffect(() => releaseSpeech, []);
+
+  // A refresh starts over from the home page, not halfway in on the name and amount form. A full page load, so
+  // the "reload" record is replaced and tapping Post your proof afterwards opens the flow normally.
+  useEffect(() => {
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (nav?.type === "reload") window.location.replace("/");
+  }, []);
 
   useEffect(() => {
     fetch("/api/config")
@@ -453,9 +460,10 @@ export default function ProofFlow() {
       <Stage
         top={
           <div className="flex h-9 items-center justify-between">
-            <button type="button" onClick={() => history.back()} className="micro -ml-2 px-2 py-2 text-white/60" aria-label="Back">
+            {/* A link, not history.back(): opened from a text or the QR code, the tab has nowhere to go back to. */}
+            <Link href="/" className="micro -ml-2 px-2 py-2 text-white/60" aria-label="Back" data-testid="proof-back">
               ← Back
-            </button>
+            </Link>
             <Wordmark className="h-6" />
           </div>
         }
@@ -467,9 +475,9 @@ export default function ProofFlow() {
             <p className="italic-sub mt-4 text-[19px] leading-snug text-white/65">
               Six short clips. An intro, then five questions. We cut it into one vertical video with captions and your number on it.
             </p>
-            <button type="button" onClick={() => history.back()} className="micro mt-8 text-white/45 underline underline-offset-4">
+            <Link href="/" className="micro mt-8 text-white/45 underline underline-offset-4">
               ← Back
-            </button>
+            </Link>
           </div>
         }
         side={wide ? nudge : undefined}
@@ -534,7 +542,7 @@ export default function ProofFlow() {
     const status = step === "captions" ? "Writing your captions" : "Cutting your video";
     screen = (
       <Stage top={<Wordmark className="h-6" />} aside={<Wordmark className="h-8" />}>
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0a0a0b] px-[8cqw] text-center" data-testid="processing">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-prussian px-[8cqw] text-center" data-testid="processing">
           <EditingArt className="w-[78%]" />
           <Eyebrow className="mt-[8cqw]">{status}</Eyebrow>
           <p className="impact mt-[3cqw] text-[clamp(44px,18cqw,84px)] leading-none text-white">{step === "captions" ? "…" : `${Math.round(progress * 100)}%`}</p>

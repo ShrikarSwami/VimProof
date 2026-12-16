@@ -23,7 +23,7 @@ export default function EditingArt({ className }: { className: string }) {
 
   return (
     <svg ref={art} className={`${styles.art} ${className}`} data-testid="editing-art" aria-hidden="true"
-      viewBox="0 0 260 148" fill="#0a0a0b" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round">
+      viewBox="0 0 260 148" fill="#011c3a" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round">
       <path d="M12 104c9-25 26 9 49-1" fill="none" strokeWidth="6" />
       <path d="M12 104c9-25 26 9 49-1" fill="none" stroke="#011c3a" strokeWidth="2" strokeDasharray="3 4" />
       <g className={styles.reel}>

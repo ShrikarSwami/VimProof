@@ -86,14 +86,18 @@ async function drawnSize(stream: MediaStream): Promise<{ w: number; h: number }>
  * which looks zoomed in. iPhones (Safari and Chrome alike, both WebKit) pick the right preset when
  * asked for landscape sizes, so those go first, then portrait. Laptops: the webcam's native landscape.
  */
-export async function openCamera(kind: DeviceType = "phone", facing: Facing = "user"): Promise<MediaStream> {
+export async function openCamera(kind: DeviceType = "phone", facing: Facing = "user", deviceId?: string): Promise<MediaStream> {
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const video = (w: number, h: number) => ({ facingMode: facing, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } });
+  // The back camera is asked for exactly: an "ideal" ask quietly hands back the front camera on a phone or a
+  // laptop that has no back one, and the picture just looks un-mirrored. A laptop picks its webcam by id.
+  const which: MediaTrackConstraints = deviceId ? { deviceId: { exact: deviceId } } : facing === "environment" ? { facingMode: { exact: "environment" } } : { facingMode: "user" };
+  const video = (w: number, h: number) => ({ ...which, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } });
   const sized: [number, number][] = kind === "laptop" ? [[1920, 1080]] : [[1920, 1440], [1440, 1920], [1280, 960], [960, 1280]];
+  const strict = facing === "environment" || !!deviceId; // never fall back to some other camera
   const tries: { ask: string; c: MediaStreamConstraints; check: boolean }[] = [
     ...sized.map(([w, h]) => ({ ask: `${w}x${h}`, c: { audio, video: video(w, h) }, check: kind === "phone" })),
-    { ask: "any", c: { audio, video: { facingMode: facing } }, check: false },
-    { ask: "default", c: { audio: true, video: true }, check: false },
+    { ask: "any", c: { audio, video: which }, check: false },
+    ...(strict ? [] : [{ ask: "default", c: { audio: true, video: true }, check: false }]),
   ];
   cameraLog.tries = [];
 
@@ -135,6 +139,21 @@ export async function openCamera(kind: DeviceType = "phone", facing: Facing = "u
     return stream;
   }
   throw lastErr;
+}
+
+/** Which way the open camera really faces. Laptop webcams usually don't say: those count as front (mirrored). */
+export function actualFacing(stream: MediaStream | null): Facing {
+  const f = stream?.getVideoTracks()[0]?.getSettings().facingMode;
+  return f === "environment" ? "environment" : "user";
+}
+
+/** Cameras on this device. Labels and ids only fill in once camera permission is granted. */
+export async function listCameras(): Promise<MediaDeviceInfo[]> {
+  try {
+    return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+  } catch {
+    return [];
+  }
 }
 
 export type ZoomRange = { min: number; max: number; step: number; value: number };

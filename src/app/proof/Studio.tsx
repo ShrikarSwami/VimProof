@@ -7,8 +7,10 @@ import { ANSWER_CAP_SEC, ANSWER_TARGET_SEC, INTRO, INTRO_CAP_SEC, NUDGE_UNDER_SE
 import type { SegmentRole } from "@/lib/types";
 import { newId } from "@/lib/format";
 import {
+  actualFacing,
   cameraLog,
   hasTorch,
+  listCameras,
   openCamera,
   setTorch,
   stopStream,
@@ -66,7 +68,12 @@ export default function Studio(props: {
   const [stage, setStage] = useState(0); // 0 = intro, 1-5 = questions
   const [elapsed, setElapsed] = useState(0);
   const [review, setReview] = useState<{ id: string; url: string; sec: number; fit: boolean; zoom: number } | null>(null);
-  const [facing, setFacing] = useState<Facing>("user");
+  const [facing, setFacing] = useState<Facing>("user"); // the camera asked for
+  const [shown, setShown] = useState<Facing>("user"); // the camera actually live: front is mirrored, back isn't
+  const [cams, setCams] = useState<MediaDeviceInfo[]>([]);
+  const [noBack, setNoBack] = useState(false); // the phone refused a back camera: hide Flip
+  const [camId, setCamId] = useState<string | undefined>(undefined); // laptop: which webcam
+  const laptop = props.device === "laptop";
   // Full frame = the whole camera picture, nothing cut. Default on phones; laptops default to the 9:16 crop.
   const [fit, setFit] = useState(props.device === "phone");
   const [zoom, setZoom] = useState<ZoomRange | null>(null);
@@ -89,15 +96,16 @@ export default function Studio(props: {
   const q = stage > 0 ? questions[stage - 1] : null;
   const cap = stage === 0 ? INTRO_CAP_SEC : ANSWER_CAP_SEC;
   const target = stage === 0 ? 8 : ANSWER_TARGET_SEC;
-  const first = props.name.split(" ")[0] || "Shrikar";
 
-  // One camera for the whole session; reopened only to flip front/back.
+  // One camera for the whole session; reopened only to flip front/back (phone) or switch webcams (laptop).
   useEffect(() => {
     let cancelled = false;
-    openCamera(props.device, facing)
+    openCamera(props.device, facing, laptop ? camId : undefined)
       .then((stream) => {
         if (cancelled) return stopStream(stream);
         streamRef.current = stream;
+        setShown(laptop ? "user" : actualFacing(stream));
+        void listCameras().then((list) => !cancelled && setCams(list));
         for (const v of [liveRef.current, fillRef.current]) {
           if (!v) continue;
           v.srcObject = stream;
@@ -127,7 +135,11 @@ export default function Studio(props: {
       })
       .catch((e: DOMException) => {
         if (cancelled) return;
-        if (facing === "environment") return setFacing("user"); // no back camera: stay on the front one
+        if (facing === "environment") {
+          setNoBack(true); // no back camera: stay on the front one and stop offering Flip
+          return setFacing("user");
+        }
+        if (camId) return setCamId(undefined); // that webcam went away: back to the default one
         onDenied(e?.name === "NotAllowedError" || e?.name === "SecurityError" ? "denied" : e?.name === "NotFoundError" ? "unsupported" : "error");
       });
     return () => {
@@ -135,7 +147,7 @@ export default function Studio(props: {
       stopStream(streamRef.current);
       streamRef.current = null;
     };
-  }, [onDenied, props.device, facing]);
+  }, [onDenied, props.device, laptop, facing, camId]);
 
   // Free the review clip's URL when it's replaced or the studio closes.
   useEffect(() => () => {
@@ -241,11 +253,21 @@ export default function Studio(props: {
   };
 
   // Flash: the real torch where a back camera has one, otherwise a white "ring light" around the frame on the front camera.
-  const lightKind: "torch" | "screen" | null = torch ? "torch" : facing === "user" ? "screen" : null;
+  const lightKind: "torch" | "screen" | null = torch ? "torch" : shown === "user" ? "screen" : null;
   const lightOn = lightKind === "torch" ? torchOn : screenLight;
   const toggleLight = () => {
     if (lightKind === "torch") void setTorch(streamRef.current, !torchOn).then((ok) => ok && setTorchOn(!torchOn));
     else if (lightKind === "screen") setScreenLight(!screenLight);
+  };
+  // Phone: Flip swaps front and back cameras. Laptop: only shows with a second webcam, and steps through them.
+  const canSwitch = laptop ? cams.length > 1 : !noBack && cams.length !== 1;
+  const switchCamera = () => {
+    setMode("opening"); // no recording until the other camera is live
+    setScreenLight(false);
+    if (!laptop) return setFacing((f) => (f === "user" ? "environment" : "user"));
+    const live = streamRef.current?.getVideoTracks()[0]?.getSettings().deviceId;
+    const at = cams.findIndex((c) => c.deviceId === (camId ?? live));
+    setCamId(cams[(at + 1) % cams.length]?.deviceId);
   };
   const stops = zoomStops(zoom);
   const liveZoom = digital && zoom ? zoom.value : 1;
@@ -322,7 +344,7 @@ export default function Studio(props: {
           fill, the export's fitDraw. The front camera is mirrored like a selfie; the export isn't. */}
       <video
         ref={fillRef}
-        className={`absolute inset-0 h-full w-full object-cover blur-[3.3cqw] brightness-[0.55] ${facing === "user" ? "-scale-x-110 scale-y-110" : "scale-110"} ${fit ? "" : "invisible"}`}
+        className={`absolute inset-0 h-full w-full object-cover blur-[3.3cqw] brightness-[0.55] ${shown === "user" ? "-scale-x-110 scale-y-110" : "scale-110"} ${fit ? "" : "invisible"}`}
         playsInline
         muted
         autoPlay
@@ -331,7 +353,7 @@ export default function Studio(props: {
       <video
         ref={liveRef}
         className={`absolute inset-0 h-full w-full ${fit ? "object-contain" : "object-cover"}`}
-        style={{ transform: `scale(${(facing === "user" ? -1 : 1) * liveZoom}, ${liveZoom})` }}
+        style={{ transform: `scale(${(shown === "user" ? -1 : 1) * liveZoom}, ${liveZoom})` }}
         playsInline
         muted
         autoPlay
@@ -384,9 +406,6 @@ export default function Studio(props: {
                 {INTRO.text}
               </h2>
               <p className="italic-sub mt-[2cqw] text-[clamp(16px,4.8cqw,22px)] text-petal">{INTRO.cue}</p>
-              <p className="italic-sub mt-[3cqw] text-[clamp(14px,4.2cqw,19px)] text-white/60">
-                Like: &ldquo;Hey, I&rsquo;m {first}. I&rsquo;ve been at Valon Marqs for 2 days.&rdquo;
-              </p>
             </>
           )}
           <div className="mt-auto flex flex-col items-center">
@@ -410,19 +429,16 @@ export default function Studio(props: {
               </div>
             )}
             <p className="mb-[3cqw] text-[13px] font-medium text-white/75" style={IOS}>
-              {countdown > 0 ? "Tap to cancel" : `Tap to record · about ${target}s · pinch to zoom`}
+              {countdown > 0 ? (laptop ? "Click to cancel" : "Tap to cancel") : laptop ? `Click to record · about ${target}s` : `Tap to record · about ${target}s · pinch to zoom`}
             </p>
             <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center" style={IOS}>
+              {canSwitch ? (
               <button
                 type="button"
                 className="flex flex-col items-center gap-1 justify-self-start text-[11px] font-medium text-white/80 disabled:opacity-35"
                 disabled={countdown > 0}
-                onClick={() => {
-                  setMode("opening"); // no recording until the other camera is live
-                  setScreenLight(false);
-                  setFacing((f) => (f === "user" ? "environment" : "user"));
-                }}
-                aria-label="Flip camera"
+                onClick={switchCamera}
+                aria-label={laptop ? "Switch camera" : facing === "user" ? "Switch to back camera" : "Switch to front camera"}
                 data-testid="flip"
               >
                 <span className={ROUND}>
@@ -431,8 +447,11 @@ export default function Studio(props: {
                     <path d="M5 3v4h4M19 21v-4h-4" />
                   </svg>
                 </span>
-                Flip
+                {laptop ? "Camera" : "Flip"}
               </button>
+              ) : (
+                <span />
+              )}
               <RecordButton recording={false} counting={countdown > 0} ring={0} onClick={shutter} />
               <button
                 type="button"

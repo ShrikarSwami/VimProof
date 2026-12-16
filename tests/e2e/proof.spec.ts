@@ -42,7 +42,7 @@ test("phone: one clip per question in the 9:16 frame, auto cut, send to boss, sh
   expect(frame.width).toBeLessThanOrEqual(vp.width);
   expect(frame.height).toBeLessThan(vp.height);
 
-  // Camera controls: phones start in Full frame (whole picture, nothing cut), can switch to Fill, and flip.
+  // Camera controls: phones start in Full frame (whole picture, nothing cut), and can switch to Fill.
   const fit = page.getByTestId("fit");
   const objectFit = () => page.getByTestId("live").evaluate((v) => getComputedStyle(v).objectFit);
   await expect(fit).toHaveAttribute("aria-pressed", "true");
@@ -61,8 +61,10 @@ test("phone: one clip per question in the 9:16 frame, auto cut, send to boss, sh
   expect(await scaleY()).toBeCloseTo(2, 1);
   await zoomBar.getByRole("button", { name: "Zoom 1x" }).click();
   expect(await scaleY()).toBeCloseTo(1, 1);
-  await page.getByTestId("flip").click();
-  await expect(page.getByTestId("prompt")).toBeVisible(); // back to ready once the other camera is live
+  // Flip swaps front and back cameras. The test device has a single camera, so there's nothing to flip to.
+  await expect(page.getByTestId("flip")).toHaveCount(0);
+  // No example answer under the prompt.
+  await expect(page.getByTestId("prompt")).not.toContainText("Like:");
 
   // Intro: record, watch back with the amount band, retake, record again, keep.
   await record(page, 1500);
@@ -175,4 +177,22 @@ test("camera denied shows the fix and the upload path", async ({ browser }) => {
   await expect(page.getByRole("heading", { name: "Let it see you." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload a video" })).toBeVisible();
   await ctx.close();
+});
+
+test("refreshing the proof flow goes back to the home page", async ({ page }) => {
+  await page.goto("/proof");
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("link", { name: /post your proof/i })).toBeVisible();
+  // Coming from home is a normal visit, so the form opens as usual.
+  await page.getByRole("link", { name: /post your proof/i }).click();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+});
+
+test("Back on the proof form goes home, even opened straight from a link", async ({ page }) => {
+  await page.goto("/proof"); // fresh tab, like tapping the link in a text: no history to go back to
+  await page.getByTestId("proof-back").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("link", { name: /post your proof/i })).toBeVisible();
 });

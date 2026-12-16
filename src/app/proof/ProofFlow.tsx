@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Btn, Eyebrow, Progress, Wordmark } from "@/components/ui";
-import { formatMoney, newId, parseAmountToCents, payPeriod, TIMEFRAMES, timeframeLine, cleanName } from "@/lib/format";
+import { formatMoney, newId, parseAmountToCents, payPeriod, TIMEFRAMES, timeframeLine, cleanName, isTestName } from "@/lib/format";
 import { pickSet, STORY_MAX_SEC, swapQuestion, type ProofQuestion } from "@/lib/questions";
 import { retime } from "@/lib/captions";
 import type { TranscriptSource, Word } from "@/lib/types";
@@ -135,7 +135,8 @@ export default function ProofFlow() {
     const count = Number(localStorage.getItem(LS.count) || 0);
     /* eslint-disable react-hooks/set-state-in-effect -- one-time hydration from localStorage */
     setDevice(deviceType());
-    if (n) setName(n);
+    if (n && isTestName(n)) localStorage.removeItem(LS.name);
+    else if (n) setName(n);
     if (t) setTf(t);
     setAccent(ACCENT_ORDER[count % ACCENT_ORDER.length]);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -509,7 +510,8 @@ export default function ProofFlow() {
           agreed={agreed}
           setAgreed={setAgreed}
           onNext={() => {
-            localStorage.setItem(LS.name, cleanName(name));
+            if (isTestName(name)) localStorage.removeItem(LS.name);
+            else localStorage.setItem(LS.name, cleanName(name));
             localStorage.setItem(LS.tf, tf);
             setSet(pickSet(cleanName(name), readList(LS.done)));
             if (canRecord()) setPhase("studio");
@@ -796,7 +798,7 @@ function InfoForm(props: {
       <label className="eyebrow mt-[5cqw] text-white/60" htmlFor="name">
         Your name
       </label>
-      <input id="name" className="field mt-1" value={name} onChange={(e) => props.setName(e.target.value)} placeholder="First and last" autoComplete="name" autoCapitalize="words" enterKeyHint="next" />
+      <input id="name" className="field mt-1" value={name} onChange={(e) => props.setName(e.target.value)} placeholder="Your Name" autoComplete="name" autoCapitalize="words" enterKeyHint="next" />
 
       <label className="eyebrow mt-[5cqw] text-white/60" htmlFor="amount">
         Amount

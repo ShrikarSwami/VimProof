@@ -50,6 +50,12 @@ export function cleanName(input: string): string {
     .join(" ");
 }
 
+/** Leftover test entries (e.g. "TEST Bucket Check - Delete Me") must never carry into the form. */
+export function isTestName(input: string): boolean {
+  const t = input.trim();
+  return /^test\b/i.test(t) || /delete me/i.test(t);
+}
+
 export function cleanPhone(input: string): string {
   const digits = input.replace(/\D/g, "");
   if (digits.length === 10) return `+1${digits}`;

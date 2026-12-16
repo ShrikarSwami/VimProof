@@ -242,7 +242,7 @@ export default function QuizFlow() {
               void submitContact();
             }}
           >
-            <input className="field" placeholder="Name" autoComplete="name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} aria-label="Name" />
+            <input className="field" placeholder="Your Name" autoComplete="name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} aria-label="Name" />
             <input className="field" placeholder="Phone" type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} aria-label="Phone" />
             <input className="field" placeholder="Email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} aria-label="Email" />
             <input className="field" placeholder="Instagram (optional)" autoCapitalize="none" autoCorrect="off" value={contact.instagram} onChange={(e) => setContact({ ...contact, instagram: e.target.value })} aria-label="Instagram" />

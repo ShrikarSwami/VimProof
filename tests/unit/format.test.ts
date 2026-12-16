@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanHandle, cleanName, cleanPhone, formatMoney, isEmail, parseAmountToCents, payPeriod } from "@/lib/format";
+import { cleanHandle, cleanName, cleanPhone, isTestName, formatMoney, isEmail, parseAmountToCents, payPeriod } from "@/lib/format";
 
 describe("format", () => {
   it("parses messy amounts", () => {
@@ -25,5 +25,10 @@ describe("format", () => {
     expect(isEmail("a@b.co")).toBe(true);
     expect(isEmail("nope@x")).toBe(false);
     expect(cleanHandle("https://instagram.com/ValonMarqs/")).toBe("@valonmarqs");
+    expect(isTestName("TEST Bucket Check - Delete Me")).toBe(true);
+    expect(isTestName("test")).toBe(true);
+    expect(isTestName("Delete Me")).toBe(true);
+    expect(isTestName("Testa Rosa")).toBe(false);
+    expect(isTestName("Collin West")).toBe(false);
   });
 });

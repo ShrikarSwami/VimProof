@@ -174,3 +174,9 @@ test("refreshing the proof flow goes back to the home page", async ({ page }) =>
   await expect(page.getByLabel("Your name")).toBeVisible();
 });
 
+test("Back on the proof form goes home, even opened straight from a link", async ({ page }) => {
+  await page.goto("/proof"); // fresh tab, like tapping the link in a text: no history to go back to
+  await page.getByTestId("proof-back").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("link", { name: /post your proof/i })).toBeVisible();
+});

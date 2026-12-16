@@ -463,9 +463,10 @@ export default function ProofFlow() {
       <Stage
         top={
           <div className="flex h-9 items-center justify-between">
-            <button type="button" onClick={() => history.back()} className="micro -ml-2 px-2 py-2 text-white/60" aria-label="Back">
+            {/* A link, not history.back(): opened from a text or the QR code, the tab has nowhere to go back to. */}
+            <Link href="/" className="micro -ml-2 px-2 py-2 text-white/60" aria-label="Back" data-testid="proof-back">
               ← Back
-            </button>
+            </Link>
             <Wordmark className="h-6" />
           </div>
         }
@@ -477,9 +478,9 @@ export default function ProofFlow() {
             <p className="italic-sub mt-4 text-[19px] leading-snug text-white/65">
               Six short clips. An intro, then five questions. We cut it into one vertical video with captions and your number on it.
             </p>
-            <button type="button" onClick={() => history.back()} className="micro mt-8 text-white/45 underline underline-offset-4">
+            <Link href="/" className="micro mt-8 text-white/45 underline underline-offset-4">
               ← Back
-            </button>
+            </Link>
           </div>
         }
         side={wide ? nudge : undefined}

@@ -430,7 +430,8 @@ export default function Studio(props: {
               </div>
             )}
             <p className="mb-[3cqw] text-[13px] font-medium text-white/75" style={IOS}>
-              {countdown > 0 ? (laptop ? "Click to cancel" : "Tap to cancel") : laptop ? `Click to record · about ${target}s` : `Tap to record · about ${target}s · pinch to zoom`}
+              {/* Same words on a phone and a laptop: "hit" works for a tap or a click. Pinch still works, it just isn't announced. */}
+              {countdown > 0 ? "Hit it again to cancel" : `Hit record · about ${target}s`}
             </p>
             <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center" style={IOS}>
               {canSwitch ? (
@@ -439,7 +440,7 @@ export default function Studio(props: {
                 className="flex flex-col items-center gap-1 justify-self-start text-[11px] font-medium text-white/80 disabled:opacity-35"
                 disabled={countdown > 0}
                 onClick={switchCamera}
-                aria-label={laptop ? "Switch camera" : facing === "user" ? "Switch to back camera" : "Switch to front camera"}
+                aria-label="Flip camera"
                 data-testid="flip"
               >
                 <span className={ROUND}>
@@ -448,7 +449,7 @@ export default function Studio(props: {
                     <path d="M5 3v4h4M19 21v-4h-4" />
                   </svg>
                 </span>
-                {laptop ? "Camera" : "Flip"}
+                Flip
               </button>
               ) : (
                 <span />

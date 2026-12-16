@@ -50,3 +50,5 @@ next-env.d.ts
 
 # Verified offline speech assets populated by prebuild/predev
 /public/speech/
+# internal notes (keep out of public repo)
+CALL_NOTES.md

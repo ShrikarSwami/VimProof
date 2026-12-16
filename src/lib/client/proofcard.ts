@@ -3,13 +3,13 @@
 // Anatomy copied from the live Receipts cards (DESIGN_LANGUAGE.md section 4). Units are a 1080x1920 frame.
 
 // No red: on a money card, red reads as a loss. Green (money in) leads, then gold (a win, and close to
-// the brand's petal), blue, and white.
-export type Accent = "green" | "gold" | "blue" | "white";
+// the brand's petal), purple, and white. No blue: it disappears on the navy background.
+export type Accent = "green" | "gold" | "purple" | "white";
 
 export const ACCENTS: Record<Accent, string> = {
   green: "#2E9E5B",
   gold: "#C9A24A",
-  blue: "#3A6BD4",
+  purple: "#7B4FC9",
   white: "#EDEBE0",
 };
 
@@ -17,7 +17,7 @@ export const ACCENTS: Record<Accent, string> = {
 export const ACCENT_TEXT: Record<Accent, string> = {
   green: "#3DBA6E",
   gold: "#D9B45E",
-  blue: "#5A86E0",
+  purple: "#A07CE6",
   white: "#EDEBE0",
 };
 

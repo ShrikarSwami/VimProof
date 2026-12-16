@@ -156,7 +156,7 @@ test("upload fallback: one file becomes opener + video + proof card", async ({ p
   await page.getByTestId("upload").setInputFiles(path.join(__dirname, "../fixtures/upload.mp4"));
   const art = page.getByTestId("editing-art");
   await expect(art).toBeVisible();
-  await expect(page.getByTestId("processing")).toContainText("Writing your captions");
+  await expect(page.getByTestId("processing")).toContainText("Building your video");
   const motions = () => art.evaluate((svg) => svg.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
   await expect.poll(motions).toBeGreaterThan(0);
   await page.emulateMedia({ reducedMotion: "reduce" });

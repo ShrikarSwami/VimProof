@@ -25,7 +25,7 @@ type ShortState = { status: "idle" | "rendering" | "ready" | "failed"; progress:
 type Share = { status: "idle" | "uploading" | "ready" | "failed"; url?: string };
 
 const LS = { done: "vp_done", name: "vp_name", tf: "vp_tf", count: "vp_count" };
-const ACCENT_ORDER: Accent[] = ["green", "gold", "blue", "white"];
+const ACCENT_ORDER: Accent[] = ["green", "gold", "purple", "white"];
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024; // matches the server and the storage bucket
 
 function readList(k: string): string[] {
@@ -539,29 +539,37 @@ export default function ProofFlow() {
   }
 
   if (phase === "processing") {
-    const status = step === "captions" ? "Writing your captions" : "Cutting your video";
+    // One bar for the whole build: captions are the first 30%, the cut and proof card the rest.
+    const captioned = takes.filter((t) => t.status === "done").length;
+    const overall = step === "captions" ? 0.3 * (takes.length ? captioned / takes.length : 0) : 0.3 + 0.7 * progress;
+    const pct = Math.round(overall * 100);
     screen = (
       <Stage top={<Wordmark className="h-6" />} aside={<Wordmark className="h-8" />}>
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-prussian px-[8cqw] text-center" data-testid="processing">
-          <EditingArt className="w-[78%]" />
-          <Eyebrow className="mt-[8cqw]">{status}</Eyebrow>
-          <p className="impact mt-[3cqw] text-[clamp(44px,18cqw,84px)] leading-none text-white">{step === "captions" ? "…" : `${Math.round(progress * 100)}%`}</p>
-          <Progress value={step === "captions" ? 0.04 : progress} className="mt-[5cqw]" />
-          <ol className="micro mt-[6cqw] flex w-full flex-col gap-2 text-left text-white/55">
+          <EditingArt className="w-[70%]" />
+          <h2 className="heading mt-[7cqw] text-[clamp(30px,10cqw,48px)] leading-none text-white">Building your video</h2>
+          <p className="impact mt-[3cqw] text-[clamp(40px,15cqw,72px)] leading-none text-petal tabular-nums" data-testid="build-pct">
+            {pct}%
+          </p>
+          {/* A real load bar: thick, petal on navy, fills from start to finish. */}
+          <div className="mt-[4cqw] h-3 w-full border border-petal/40 bg-white/5" role="progressbar" aria-label="Building your video" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full bg-petal transition-[width] duration-500 ease-out" style={{ width: `${Math.max(3, pct)}%` }} />
+          </div>
+          <ol className="mt-[6cqw] flex w-full flex-col gap-2 text-left text-[16px] text-white/70">
             <li className="flex justify-between">
               <span>Clips in</span>
               <span className="text-white">{takes.length}</span>
             </li>
             <li className="flex justify-between">
               <span>Captions</span>
-              <span className={step === "cut" ? "text-white" : "text-petal"}>{step === "cut" ? "Done" : "Writing…"}</span>
+              <span className={step === "cut" ? "text-white" : "text-petal"}>{step === "cut" ? "Done" : `${captioned} of ${takes.length}`}</span>
             </li>
             <li className="flex justify-between">
-              <span>Splice + proof card</span>
-              <span className={step === "cut" ? "text-petal" : ""}>{step === "cut" ? "Cutting…" : "Next"}</span>
+              <span>Video + proof card</span>
+              <span className={step === "cut" ? "text-petal" : ""}>{step === "cut" ? "Building…" : "Next"}</span>
             </li>
           </ol>
-          <p className="italic-sub mt-[7cqw] text-[15px] text-white/50">Keep this screen open. Takes about a minute.</p>
+          <p className="italic-sub mt-[7cqw] text-[16px] text-white/70">Keep this screen open. Takes about a minute.</p>
         </div>
       </Stage>
     );

@@ -329,3 +329,63 @@ input[type="number"]::-webkit-outer-spin-button {
 @media (prefers-reduced-motion: reduce) {
   .count-pop { animation: none; }
 }
+
+
+/* Read-aloud: a square speaker beside the question, labeled. Over the 44px minimum target. */
+.read-aloud {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 58px;
+  height: 52px;
+  border: 1px solid rgba(229, 211, 199, 0.35);
+  background: rgba(0, 0, 0, 0.25);
+  color: rgba(255, 255, 255, 0.85);
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 120ms var(--vm-ease);
+  touch-action: manipulation;
+}
+.read-aloud-label {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.read-aloud:active {
+  transform: scale(0.94);
+}
+.read-aloud[data-on="true"] {
+  background: #e5d3c7;
+  border-color: #e5d3c7;
+  color: #011c3a;
+}
+.read-aloud:disabled {
+  opacity: 0.35;
+}
+.read-aloud:focus-visible {
+  outline: 2px solid #e5d3c7;
+  outline-offset: 3px;
+}
+.read-aloud .wave {
+  animation: vm-wave 900ms ease-in-out infinite;
+}
+.read-aloud .wave-2 {
+  animation-delay: 180ms;
+}
+@keyframes vm-wave {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .read-aloud .wave {
+    animation: none;
+  }
+}

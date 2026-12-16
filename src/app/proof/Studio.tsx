@@ -3,6 +3,7 @@
 // Intro (15s cap) then 5 questions (45s cap). The camera opens once for all six.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from "react";
 import { Btn, Eyebrow, Wordmark } from "@/components/ui";
+import ReadAloud from "@/components/ReadAloud";
 import { ANSWER_CAP_SEC, ANSWER_TARGET_SEC, INTRO, INTRO_CAP_SEC, NUDGE_UNDER_SEC, SUBLINE, type ProofQuestion } from "@/lib/questions";
 import type { SegmentRole } from "@/lib/types";
 import { newId } from "@/lib/format";
@@ -196,6 +197,7 @@ export default function Studio(props: {
   const start = useCallback(() => {
     const stream = streamRef.current;
     if (!stream) return;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel(); // the read-aloud voice must not be in the clip
     const rec = new TakeRecorder(stream);
     try {
       rec.start();
@@ -385,27 +387,26 @@ export default function Studio(props: {
           onTouchEnd={() => (pinch.current = null)}
           data-testid="prompt"
         >
-          {countdown > 0 ? null : q ? (
+          {countdown > 0 ? null : (
             <>
-              <p className="impact text-[clamp(18px,6cqw,30px)] leading-none text-petal/80">
-                Question {pad(stage)} / {pad(total)}
+              {/* Small label on top, then the question itself, highlighted so it reads over any background. */}
+              <p className="impact text-[clamp(16px,5cqw,24px)] leading-none text-petal">
+                {q ? `Question ${pad(stage)} / ${pad(total)}` : "Let’s begin"}
               </p>
-              <h2 className="heading mt-[3cqw] text-[clamp(26px,9cqw,46px)] leading-[0.98] text-white" data-testid="cue">
-                {q.text}
-              </h2>
-              <p className="italic-sub mt-[3cqw] text-[clamp(16px,4.6cqw,21px)] text-petal">{q.cue}</p>
-              {stage === 1 && <p className="micro mt-[2cqw] text-white/55">{SUBLINE}</p>}
-              <button type="button" onClick={() => props.onSwap(stage - 1)} className="micro mt-[4cqw] self-start text-white/60 underline underline-offset-4" data-testid="swap">
-                Swap this question
-              </button>
-            </>
-          ) : (
-            <>
-              <h1 className="heading text-[clamp(44px,17cqw,84px)] leading-[0.9] text-white">Let&rsquo;s begin!</h1>
-              <h2 className="heading mt-[4cqw] text-[clamp(24px,8cqw,40px)] leading-none text-white" data-testid="cue">
-                {INTRO.text}
-              </h2>
-              <p className="italic-sub mt-[2cqw] text-[clamp(16px,4.8cqw,22px)] text-petal">{INTRO.cue}</p>
+              <div className="mt-[3cqw] flex items-start justify-between gap-[3cqw]">
+                <h2 className="heading text-[clamp(26px,8.6cqw,44px)] leading-[1.08]" data-testid="cue">
+                  <span className="bg-petal px-[1.6cqw] text-prussian [box-decoration-break:clone] [-webkit-box-decoration-break:clone]">{q ? q.text : INTRO.text}</span>
+                </h2>
+                {/* Reads the question out loud. Off while recording, so the voice never ends up in the clip. */}
+                <ReadAloud className="mt-1" disabled={mode !== "ready"} text={q ? `${q.text} ${q.cue}` : `${INTRO.text} ${INTRO.cue}`} />
+              </div>
+              <p className="italic-sub mt-[3cqw] self-start bg-prussian/80 px-[2.4cqw] py-[1.2cqw] text-[clamp(16px,4.6cqw,21px)] leading-snug text-white">{q ? q.cue : INTRO.cue}</p>
+              {q && stage === 1 && <p className="micro mt-[2cqw] text-white/70">{SUBLINE}</p>}
+              {q && (
+                <button type="button" onClick={() => props.onSwap(stage - 1)} className="micro mt-[4cqw] self-start text-white/75 underline underline-offset-4" data-testid="swap">
+                  Swap this question
+                </button>
+              )}
             </>
           )}
           <div className="mt-auto flex flex-col items-center">
@@ -469,7 +470,12 @@ export default function Studio(props: {
               </button>
             </div>
             {stage === 0 && countdown === 0 && (
-              <button type="button" className="micro mt-[3cqw] text-white/50 underline underline-offset-4" onClick={props.onUpload}>
+              <button
+                type="button"
+                className="micro mt-[3cqw] border border-petal/60 bg-prussian/85 px-4 py-2.5 text-petal backdrop-blur-sm transition active:scale-95"
+                onClick={props.onUpload}
+                data-testid="upload-instead"
+              >
                 Upload a video instead
               </button>
             )}

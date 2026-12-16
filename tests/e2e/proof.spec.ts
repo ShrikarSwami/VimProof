@@ -31,7 +31,8 @@ test("phone: one clip per question in the 9:16 frame, auto cut, send to boss, sh
   await expect(page.getByTestId("phone-nudge")).toHaveCount(0); // phones never see the laptop nudge
 
   // The camera lives only inside the 9:16 frame. No full-screen webcam.
-  await expect(page.getByRole("heading", { name: /Let.s begin!/ })).toBeVisible();
+  await expect(page.getByText("Let’s begin", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("upload-instead")).toBeVisible();
   await expect(page.getByTestId("cue")).toHaveText("Introduce yourself.");
   await page.waitForFunction(() => ((document.querySelector("[data-testid=live]") as HTMLVideoElement)?.readyState ?? 0) >= 2);
   const vp = page.viewportSize()!;

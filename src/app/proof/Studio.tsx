@@ -403,7 +403,7 @@ export default function Studio(props: {
               <p className="italic-sub mt-[3cqw] self-start bg-prussian/80 px-[2.4cqw] py-[1.2cqw] text-[clamp(16px,4.6cqw,21px)] leading-snug text-white">{q ? q.cue : INTRO.cue}</p>
               {q && stage === 1 && <p className="micro mt-[2cqw] text-white/70">{SUBLINE}</p>}
               {q && (
-                <button type="button" onClick={() => props.onSwap(stage - 1)} className="micro mt-[4cqw] self-start text-white/75 underline underline-offset-4" data-testid="swap">
+                <button type="button" onClick={() => props.onSwap(stage - 1)} className="heading mt-[4cqw] self-start border-b border-petal pb-0.5 text-[16px] tracking-[0.1em] text-white" data-testid="swap">
                   Swap this question
                 </button>
               )}
@@ -473,7 +473,7 @@ export default function Studio(props: {
             {stage === 0 && countdown === 0 && (
               <button
                 type="button"
-                className="micro mt-[3cqw] border border-petal/60 bg-prussian/85 px-4 py-2.5 text-petal backdrop-blur-sm transition active:scale-95"
+                className="heading mt-[3cqw] border border-petal bg-prussian/90 px-6 py-2 text-[18px] tracking-[0.12em] text-white transition active:scale-95"
                 onClick={props.onUpload}
                 data-testid="upload-instead"
               >

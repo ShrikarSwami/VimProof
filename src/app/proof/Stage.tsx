@@ -1,4 +1,4 @@
-// The shell every proof screen lives in: a 9:16 frame centered on #0a0a0b, phone or laptop.
+// The shell every proof screen lives in: a 9:16 frame centered on Prussian navy, phone or laptop.
 // What's inside the frame is what ends up in the video. Around it: branding, progress, actions.
 // No hooks, so the share page (a server component) uses it too.
 import type { ReactNode } from "react";
@@ -13,7 +13,7 @@ export function Stage(props: {
 }) {
   const { scroll } = props;
   return (
-    <div className={`fixed inset-0 z-10 bg-[#0a0a0b] text-white ${scroll ? "overflow-y-auto lg:overflow-hidden" : "overflow-hidden"}`} data-testid="stage">
+    <div className={`fixed inset-0 z-10 bg-prussian text-white ${scroll ? "overflow-y-auto lg:overflow-hidden" : "overflow-hidden"}`} data-testid="stage">
       <div className={`flex ${scroll ? "min-h-full lg:h-full" : "h-full"}`}>
         {/* my-auto, not justify-center: centered when it fits, scrollable from the top when it doesn't. */}
         <aside className="hidden min-w-0 flex-1 flex-col overflow-y-auto px-10 py-10 lg:flex xl:px-16">
@@ -24,7 +24,7 @@ export function Stage(props: {
           {props.top && <div className="shrink-0 px-4 pb-2 pt-3 lg:hidden">{props.top}</div>}
           <div className={`relative flex min-h-0 items-center justify-center [container-type:size] ${scroll ? "h-[calc(100dvh-12.5rem)] shrink-0 lg:h-auto lg:flex-1" : "flex-1"}`}>
             <div
-              className="relative aspect-[9/16] w-[min(100cqw,calc(100cqh*9/16))] overflow-hidden bg-pitch outline outline-1 outline-white/10 [container-type:inline-size]"
+              className="relative aspect-[9/16] w-[min(100cqw,calc(100cqh*9/16))] overflow-hidden bg-prussian outline outline-1 outline-white/10 [container-type:inline-size]"
               data-testid="frame"
             >
               {props.children}

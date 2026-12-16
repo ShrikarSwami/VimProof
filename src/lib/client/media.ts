@@ -51,18 +51,31 @@ export function deviceType(): DeviceType {
 
 export type Facing = "user" | "environment";
 
-/** The size the picture actually plays at, rotation included (iPhones can report settings in sensor orientation). */
-async function measure(stream: MediaStream): Promise<{ w: number; h: number }> {
+/** What the camera actually delivered on each try. Shown on the recorder with ?camdebug=1. */
+export type CameraTry = { ask: string; reported: string; drawn: string; kept: boolean };
+export const cameraLog: { tries: CameraTry[] } = { tries: [] };
+
+const is43 = (w: number, h: number) => w > 0 && h > 0 && Math.abs(Math.max(w, h) / Math.min(w, h) - 4 / 3) < 0.05;
+
+/**
+ * The picture's real size, read from a hidden video element as it actually plays, rotation
+ * included. iOS reports the sensor preset in getSettings() (often landscape, sometimes a 16:9
+ * crop) while it draws something else, so the drawn frame is the only number to trust.
+ * Falls back to getSettings() if no frame arrives.
+ */
+async function drawnSize(stream: MediaStream): Promise<{ w: number; h: number }> {
   const v = document.createElement("video");
   v.muted = true;
   v.playsInline = true;
   v.srcObject = stream;
   await new Promise<void>((done) => {
     const t = setTimeout(done, 2500);
-    v.onloadedmetadata = () => {
+    const finish = () => {
       clearTimeout(t);
       done();
     };
+    if (v.readyState >= 1) finish();
+    else v.onloadedmetadata = finish;
     void v.play().catch(() => undefined);
   });
   let w = v.videoWidth;
@@ -74,69 +87,106 @@ async function measure(stream: MediaStream): Promise<{ w: number; h: number }> {
 }
 
 /**
- * Phones: a vertical picture from the front camera's full 4:3 sensor, at its widest zoom. Some iPhones hand back a
- * landscape stream for a portrait request, which shows as a sideways box or a hard crop, so each shape is measured
- * and only a vertical one is kept. Laptops: the webcam's native landscape, center-cropped by the frame.
+ * Widest view the camera has, as a vertical picture. Phones: the front (or flipped-to back)
+ * camera's full 4:3 sensor at its widest zoom; a 16:9 mode is a crop of the sensor, which
+ * looks zoomed in, and some iPhones hand back a landscape stream for a portrait request,
+ * which shows as a sideways box or a hard crop. So each shape is measured by the picture it
+ * really draws (never the reported size) and scored: vertical first, then 4:3. Portrait
+ * shapes are asked first; the landscape asks stay in the list because some iPhones only pick
+ * the right preset for those, and the drawn picture decides either way. Laptops: the webcam's
+ * native landscape, center-cropped by the frame.
  */
-export async function openCamera(kind: DeviceType = "phone"): Promise<MediaStream> {
+export async function openCamera(kind: DeviceType = "phone", facing: Facing = "user", deviceId?: string): Promise<MediaStream> {
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const video = (shape: MediaTrackConstraints) => ({ facingMode: "user", ...shape, frameRate: { ideal: 30 } });
-  const tries: MediaStreamConstraints[] =
+  // The back camera is asked for exactly: an "ideal" ask quietly hands back the front camera on a phone or a
+  // laptop that has no back one, and the picture just looks un-mirrored. A laptop picks its webcam by id.
+  const which: MediaTrackConstraints = deviceId ? { deviceId: { exact: deviceId } } : facing === "environment" ? { facingMode: { exact: "environment" } } : { facingMode: "user" };
+  const video = (shape: MediaTrackConstraints) => ({ ...which, ...shape, frameRate: { ideal: 30 } });
+  const sized = (w: number, h: number) => ({ ask: `${w}x${h}`, c: { audio, video: video({ width: { ideal: w }, height: { ideal: h } }) } });
+  const strict = facing === "environment" || !!deviceId; // never fall back to some other camera
+  const tries: { ask: string; c: MediaStreamConstraints }[] =
     kind === "laptop"
-      ? [{ audio, video: video({ width: { ideal: 1920 }, height: { ideal: 1080 } }) }]
+      ? [sized(1920, 1080), { ask: "any", c: { audio, video: which } }, ...(strict ? [] : [{ ask: "default", c: { audio: true, video: true } }])]
       : [
-          { audio, video: video({ width: { ideal: 1440 }, height: { ideal: 1920 } }) },
-          { audio, video: video({ aspectRatio: { ideal: 3 / 4 } }) },
-          { audio, video: video({ width: { ideal: 1920 }, height: { ideal: 1440 } }) },
-          { audio, video: video({ width: { ideal: 1080 }, height: { ideal: 1920 } }) },
+          sized(1440, 1920),
+          { ask: "3:4", c: { audio, video: video({ aspectRatio: { ideal: 3 / 4 } }) } },
+          sized(1920, 1440),
+          sized(1080, 1920),
+          sized(1280, 960),
+          sized(960, 1280),
+          { ask: "any", c: { audio, video: which } },
+          ...(strict ? [] : [{ ask: "default", c: { audio: true, video: true } }]),
         ];
-  tries.push({ audio, video: { facingMode: "user" } }, { audio: true, video: true });
+  cameraLog.tries = [];
 
-  if (kind === "laptop") return open(tries);
-
-  // Score each shape: vertical first, then the widest view (4:3 beats a 9:16 crop). One stream open at a time:
-  // iPhones mute an open stream when the same camera is asked for again.
-  let best: { c: MediaStreamConstraints; score: number } | null = null;
+  // One stream open at a time: iPhones mute an open stream when the same camera is asked for
+  // again, so a shape that isn't kept is closed right away and only reopened at the end.
+  let best: { t: (typeof tries)[number]; score: number } | null = null;
   let lastErr: unknown;
-  for (const c of tries) {
+  for (const t of tries) {
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia(c);
+      stream = await navigator.mediaDevices.getUserMedia(t.c);
     } catch (e) {
       lastErr = e;
       const name = (e as DOMException)?.name;
+      cameraLog.tries.push({ ask: t.ask, reported: "error", drawn: name ?? "error", kept: false });
       if (name === "NotAllowedError" || name === "SecurityError") throw e;
       continue;
     }
-    const { w, h } = await measure(stream);
-    const portrait = h > w;
-    const fourThree = Math.abs(Math.max(w, h) / Math.max(1, Math.min(w, h)) - 4 / 3) < 0.05;
-    if (portrait && fourThree) {
+    const { width = 0, height = 0 } = stream.getVideoTracks()[0]?.getSettings() ?? {};
+    if (kind === "laptop") {
+      cameraLog.tries.push({ ask: t.ask, reported: `${width}x${height}`, drawn: "-", kept: true });
       await zoomTo(stream, "min");
       return stream;
     }
-    const score = (portrait ? 2 : 0) + (fourThree ? 1 : 0);
-    if (!best || score > best.score) best = { c, score };
+    const drawn = await drawnSize(stream);
+    const entry: CameraTry = { ask: t.ask, reported: `${width}x${height}`, drawn: `${drawn.w}x${drawn.h}`, kept: false };
+    cameraLog.tries.push(entry);
+    // Vertical first, then the widest view (4:3 beats a 9:16 crop). A vertical 4:3 is the
+    // whole sensor standing up: keep it on the spot, fully zoomed out.
+    const score = (drawn.h > drawn.w ? 2 : 0) + (is43(drawn.w, drawn.h) ? 1 : 0);
+    if (score === 3) {
+      entry.kept = true;
+      await zoomTo(stream, "min");
+      return stream;
+    }
+    if (!best || score > best.score) best = { t, score };
     stopStream(stream);
   }
   if (!best) throw lastErr;
-  return open([best.c, ...tries]);
-}
-
-async function open(tries: MediaStreamConstraints[]): Promise<MediaStream> {
-  let lastErr: unknown;
-  for (const c of tries) {
+  // Nothing drew vertical 4:3: reopen the best-scoring shape that worked (earliest ask wins
+  // ties), then the rest in order if that reopen fails.
+  const fallback = best.t;
+  for (const t of [fallback, ...tries.filter((x) => x !== fallback)]) {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia(c);
+      const stream = await navigator.mediaDevices.getUserMedia(t.c);
+      cameraLog.tries.push({ ask: `${t.ask} again`, reported: "-", drawn: "-", kept: true });
       await zoomTo(stream, "min");
       return stream;
     } catch (e) {
       lastErr = e;
       const name = (e as DOMException)?.name;
+      cameraLog.tries.push({ ask: `${t.ask} again`, reported: "error", drawn: name ?? "error", kept: false });
       if (name === "NotAllowedError" || name === "SecurityError") throw e;
     }
   }
   throw lastErr;
+}
+
+/** Which way the open camera really faces. Laptop webcams usually don't say: those count as front (mirrored). */
+export function actualFacing(stream: MediaStream | null): Facing {
+  const f = stream?.getVideoTracks()[0]?.getSettings().facingMode;
+  return f === "environment" ? "environment" : "user";
+}
+
+/** Cameras on this device. Labels and ids only fill in once camera permission is granted. */
+export async function listCameras(): Promise<MediaDeviceInfo[]> {
+  try {
+    return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+  } catch {
+    return [];
+  }
 }
 
 export type ZoomRange = { min: number; max: number; step: number; value: number };

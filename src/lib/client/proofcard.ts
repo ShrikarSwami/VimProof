@@ -2,24 +2,26 @@
 // The Valon Marqs "PROOF OF WORK" check card, drawn on canvas.
 // Anatomy copied from the live Receipts cards (DESIGN_LANGUAGE.md section 4). Units are a 1080x1920 frame.
 
-export type Accent = "red" | "blue" | "green" | "white";
+// No red: on a money card, red reads as a loss. Green (money in) leads, then gold (a win, and close to
+// the brand's petal), purple, and white. No blue: it disappears on the navy background.
+export type Accent = "green" | "gold" | "purple" | "white";
 
 export const ACCENTS: Record<Accent, string> = {
-  red: "#E0544C",
-  blue: "#3A6BD4",
-  green: "#1A6B3A",
+  green: "#2E9E5B",
+  gold: "#C9A24A",
+  purple: "#7B4FC9",
   white: "#EDEBE0",
 };
 
-// Green is dark on card-black. Captions and small text get a lifted version so they stay readable.
+// Lifted shades for the amount, captions and small text, so they stay readable on card-black.
 export const ACCENT_TEXT: Record<Accent, string> = {
-  red: "#E0544C",
-  blue: "#5A86E0",
-  green: "#3FA66A",
+  green: "#3DBA6E",
+  gold: "#D9B45E",
+  purple: "#A07CE6",
   white: "#EDEBE0",
 };
 
-export const CARD_BLACK = "#171411";
+export const CARD_BLACK = "#011C3A";
 export const CREAM = "#F5F2EA";
 
 export type CardData = {
@@ -195,8 +197,8 @@ function bottomPhoto(ctx: CanvasRenderingContext2D, jet: HTMLImageElement | null
   // Safari ignores ctx.filter; a dark wash keeps it on-brand either way.
   const g = ctx.createLinearGradient(0, top, 0, 1920);
   g.addColorStop(0, CARD_BLACK);
-  g.addColorStop(0.45, "rgba(23,20,17,0.55)");
-  g.addColorStop(1, "rgba(23,20,17,0.35)");
+  g.addColorStop(0.45, "rgba(1,28,58,0.55)");
+  g.addColorStop(1, "rgba(1,28,58,0.35)");
   ctx.fillStyle = g;
   ctx.fillRect(0, top, W, H);
   ctx.save();
@@ -257,7 +259,7 @@ export function drawProofCard(ctx: CanvasRenderingContext2D, d: CardData, accent
   ctx.fillStyle = AT;
   fitFont(ctx, d.amount, fonts.anton, 250, 900);
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowColor = "rgba(1,28,58,0.45)";
   ctx.shadowBlur = 18;
   ctx.shadowOffsetY = 6;
   ctx.fillText(d.amount, 540, 1110);
@@ -268,7 +270,7 @@ export function drawProofCard(ctx: CanvasRenderingContext2D, d: CardData, accent
   ctx.font = `italic 400 34px ${fonts.garamond}`;
   ctx.fillText("Pay to the order of:", 540, 1190);
   roundRect(ctx, 90, 1218, 900, 118, 59);
-  ctx.fillStyle = "rgba(23,20,17,0.82)";
+  ctx.fillStyle = "rgba(1,28,58,0.82)";
   ctx.fill();
   ctx.strokeStyle = A;
   ctx.lineWidth = 3;
@@ -394,7 +396,7 @@ export function drawOpener(ctx: CanvasRenderingContext2D, d: CardData, accent: A
     ctx.fillStyle = A;
     fitFont(ctx, d.amount, fonts.anton, 280, 940);
     ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowColor = "rgba(1,28,58,0.5)";
     ctx.shadowBlur = 20;
     ctx.fillText(d.amount, 540, 1260 - (1 - a3) * 30);
     ctx.restore();

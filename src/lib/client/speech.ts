@@ -6,6 +6,13 @@ import type { Word } from "../types";
 let client: VoskClient | undefined;
 let ready: Promise<VoskClient> | undefined;
 
+/** Start loading the on-device speech model now (about 40 MB), so it's ready before the first clip is done. */
+export function warmSpeech() {
+  void (ready ??= load()).catch(() => {
+    ready = undefined; // try again on the next clip
+  });
+}
+
 export function releaseSpeech() {
   client?.terminate();
   client = undefined;

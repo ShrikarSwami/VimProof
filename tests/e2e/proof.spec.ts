@@ -32,7 +32,8 @@ test("phone: one clip per question in the 9:16 frame, auto cut, send to boss, sh
   await expect(page.getByTestId("phone-nudge")).toHaveCount(0); // phones never see the laptop nudge
 
   // The camera lives only inside the 9:16 frame. No full-screen webcam.
-  await expect(page.getByRole("heading", { name: /Let.s begin!/ })).toBeVisible();
+  await expect(page.getByText("Let’s begin", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("upload-instead")).toBeVisible();
   await expect(page.getByTestId("cue")).toHaveText("Introduce yourself.");
   await page.waitForFunction(() => ((document.querySelector("[data-testid=live]") as HTMLVideoElement)?.readyState ?? 0) >= 2);
   const vp = page.viewportSize()!;
@@ -43,12 +44,38 @@ test("phone: one clip per question in the 9:16 frame, auto cut, send to boss, sh
   expect(frame.width).toBeLessThanOrEqual(vp.width);
   expect(frame.height).toBeLessThan(vp.height);
 
-  // A straight vertical camera, fully zoomed out, filling the frame. No zoom, flip or Full frame controls.
+  // A straight vertical camera, fully zoomed out: the widest (full 4:3 sensor) picture the
+  // camera draws, picked by the real picture, not its reported size.
   await page.waitForFunction(() => ((document.querySelector("[data-testid=live]") as HTMLVideoElement)?.videoHeight ?? 0) > 0);
-  const shape = await page.getByTestId("live").evaluate((v: HTMLVideoElement) => ({ w: v.videoWidth, h: v.videoHeight, fit: getComputedStyle(v).objectFit }));
+  const shape = await page.getByTestId("live").evaluate((v: HTMLVideoElement) => ({ w: v.videoWidth, h: v.videoHeight }));
   expect(shape.h).toBeGreaterThan(shape.w);
-  expect(shape.fit).toBe("cover");
-  for (const id of ["zoom", "fit", "flip"]) await expect(page.getByTestId(id)).toHaveCount(0);
+  // Camera controls: phones start in Full frame (whole picture, nothing cut), and can switch to Fill.
+  const fit = page.getByTestId("fit");
+  const objectFit = () => page.getByTestId("live").evaluate((v) => getComputedStyle(v).objectFit);
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
+  await expect(fit).toHaveText("Full frame");
+  expect(await objectFit()).toBe("contain");
+  await fit.click();
+  await expect(fit).toHaveText("Fill");
+  expect(await objectFit()).toBe("cover");
+  await fit.click();
+  // Zoom starts fully out (1x) and works with or without hardware zoom: the test camera has
+  // none, so this is the digital fallback.
+  const zoomBar = page.getByTestId("zoom");
+  await expect(zoomBar).toBeVisible();
+  await expect(zoomBar.getByRole("button", { name: "Zoom 1x" })).toHaveAttribute("aria-pressed", "true");
+  const scaleY = () => page.getByTestId("live").evaluate((v) => new DOMMatrix(getComputedStyle(v).transform).d);
+  expect(await scaleY()).toBeCloseTo(1, 1);
+  await zoomBar.getByRole("button", { name: "Zoom 2x" }).click();
+  await expect(zoomBar.getByRole("button", { name: "Zoom 2x" })).toHaveAttribute("aria-pressed", "true");
+  expect(await scaleY()).toBeCloseTo(2, 1);
+  await zoomBar.getByRole("button", { name: "Zoom 1x" }).click();
+  expect(await scaleY()).toBeCloseTo(1, 1);
+  // Flip swaps front and back cameras. The test device has a single camera, so there's nothing to flip to.
+  await expect(page.getByTestId("flip")).toHaveCount(0);
+  // No example answer under the prompt, and the question can be read aloud.
+  await expect(page.getByTestId("prompt")).not.toContainText("Like:");
+  await expect(page.getByTestId("read-aloud")).toBeVisible();
 
   // Intro: record, watch back with the amount band, retake, record again, keep.
   await record(page, 1500);
@@ -75,7 +102,7 @@ test("phone: one clip per question in the 9:16 frame, auto cut, send to boss, sh
 
   // Straight into processing, then the finished video in the same frame.
   await expect(page.getByTestId("processing")).toBeVisible();
-  await expect(page.getByTestId("editing-art")).toBeVisible();
+  await expect(page.getByTestId("build-ring")).toBeVisible();
   const upload = page.waitForRequest((r) => r.url().endsWith("/api/videos") && r.method() === "POST", { timeout: 120_000 });
   await expect(page.getByTestId("final-video")).toBeVisible({ timeout: 120_000 });
   const subId = (await upload).postDataJSON().id as string;
@@ -137,15 +164,15 @@ test("upload fallback: one file becomes opener + video + proof card", async ({ p
     await route.continue();
   });
   await page.getByTestId("upload").setInputFiles(path.join(__dirname, "../fixtures/upload.mp4"));
-  const art = page.getByTestId("editing-art");
+  const art = page.getByTestId("build-ring");
   await expect(art).toBeVisible();
-  await expect(page.getByTestId("processing")).toContainText("Writing your captions");
+  await expect(page.getByTestId("processing")).toContainText("Building your video");
   const motions = () => art.evaluate((svg) => svg.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
   await expect.poll(motions).toBeGreaterThan(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(motions).toBe(0);
   resume();
-  await expect(page.getByRole("progressbar")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Building your video" })).toBeVisible();
   await expect(page.getByTestId("final-video")).toBeVisible({ timeout: 90_000 });
   await expect(art).toHaveCount(0);
   await expect(page.getByTestId("saved")).toHaveText("Saved to the playbook", { timeout: 15_000 });

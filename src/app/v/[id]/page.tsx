@@ -22,7 +22,7 @@ function Shell({ children, aside, below }: { children?: React.ReactNode; aside?:
   return (
     <main>
       <Stage top={<Wordmark className="h-6" />} aside={aside} below={below}>
-        {children ?? <div className="absolute inset-0 bg-[#0a0a0b]" />}
+        {children ?? <div className="absolute inset-0 bg-prussian" />}
       </Stage>
     </main>
   );
@@ -65,7 +65,7 @@ async function Watch({ params }: { params: PageProps<"/v/[id]">["params"] }) {
   );
   return (
     <Shell aside={info(true)} below={info(false)}>
-      <video src={src} className="absolute inset-0 h-full w-full bg-pitch object-cover" controls playsInline preload="metadata" data-testid="watch-video" />
+      <video src={src} className="absolute inset-0 h-full w-full bg-prussian object-cover" controls playsInline preload="metadata" data-testid="watch-video" />
     </Shell>
   );
 }

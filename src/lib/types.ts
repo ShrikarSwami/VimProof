@@ -1,4 +1,5 @@
 // Shared record shapes. These are the structured outputs: what lands in the DB and the exports.
+import type { ConsentRecord } from "./legal";
 
 export type Word = { w: string; s: number; e: number }; // word, start sec, end sec (segment-relative)
 
@@ -33,7 +34,8 @@ export type Submission = {
   transcriptSource: TranscriptSource;
   video: { mimeType: string; bytes: number; width: number; height: number; path?: string } | null; // path: stored file, if uploaded
   deviceType: "phone" | "laptop"; // what they recorded on
-  device: string; // raw user agent
+  device: string; // "phone" | "laptop" (older records hold a raw user agent; we no longer store it)
+  consent?: ConsentRecord; // what the rep agreed to, and when (missing on records from before Dec 15, 2026)
 };
 
 export type Audience = "owner" | "seller" | "learner";
@@ -63,5 +65,6 @@ export type Lead = {
   contact: Contact | null;
   roadmap: Roadmap | null;
   source: string; // utm / ref param from the story CTA
-  device: string;
+  device: string; // "phone" | "laptop" (older records hold a raw user agent; we no longer store it)
+  consent?: ConsentRecord; // set with the contact, before the roadmap is shown
 };

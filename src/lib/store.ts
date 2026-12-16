@@ -23,6 +23,9 @@ export interface Store {
   upsertLead(l: Lead): Promise<void>;
   getLead(id: string): Promise<Lead | null>;
   listLeads(): Promise<Lead[]>;
+  /** Data deletion requests: removes the record for good (answers cascade, the uploaded video goes too). True if something was deleted. */
+  deleteSubmission(id: string): Promise<boolean>;
+  deleteLead(id: string): Promise<boolean>;
 }
 
 // ---------- file ----------
@@ -111,6 +114,23 @@ export class FileStore implements Store {
   async listLeads() {
     const db = await this.read();
     return [...db.leads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  async deleteSubmission(id: string) {
+    let hit = false;
+    await this.mutate((db) => {
+      hit = db.submissions.some((x) => x.id === id);
+      db.submissions = db.submissions.filter((x) => x.id !== id);
+    });
+    for (const ext of ["mp4", "webm"]) await fs.rm(/* turbopackIgnore: true */ this.videoFile(id, ext), { force: true });
+    return hit;
+  }
+  async deleteLead(id: string) {
+    let hit = false;
+    await this.mutate((db) => {
+      hit = db.leads.some((x) => x.id === id);
+      db.leads = db.leads.filter((x) => x.id !== id);
+    });
+    return hit;
   }
 }
 
@@ -216,6 +236,20 @@ export class SupabaseStore implements Store {
       .limit(5000);
     if (error) throw new Error(`supabase leads: ${error.message}`);
     return (data ?? []).map((r) => r.data as Lead);
+  }
+  async deleteSubmission(id: string) {
+    // answers rows go with it: on delete cascade (supabase/schema.sql). The video file is removed first.
+    // Never blocks the delete: the bucket may not exist yet (older schema), and then there's no video to remove.
+    const files = await this.db.storage.from(VIDEO_BUCKET).remove([`${id}.mp4`, `${id}.webm`]);
+    if (files.error) console.warn(`video cleanup for ${id} skipped: ${files.error.message}`);
+    const { data, error } = await this.db.from("submissions").delete().eq("id", id).select("id");
+    if (error) throw new Error(`supabase submissions: ${error.message}`);
+    return (data ?? []).length > 0;
+  }
+  async deleteLead(id: string) {
+    const { data, error } = await this.db.from("leads").delete().eq("id", id).select("id");
+    if (error) throw new Error(`supabase leads: ${error.message}`);
+    return (data ?? []).length > 0;
   }
 }
 

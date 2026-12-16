@@ -5,6 +5,7 @@ async function info(page: Page, name: string, amount: string) {
   await page.goto("/proof");
   await page.getByLabel("Your name").fill(name);
   await page.getByLabel("Amount in dollars").fill(amount);
+  await page.getByTestId("proof-consent").check();
   await page.getByRole("button", { name: "This week" }).click();
   await page.getByRole("button", { name: "Next" }).click();
 }

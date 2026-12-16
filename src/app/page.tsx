@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Eyebrow, Spear, Wordmark } from "@/components/ui";
+import { LegalLinks } from "@/components/legal";
+import StorageNotice from "@/components/StorageNotice";
 
 // Home: two doors. VimProof is for the team, the quiz is the public lead magnet.
 export default function Home() {
@@ -31,9 +33,11 @@ export default function Home() {
               <span>Get your roadmap</span>
             </Link>
           </div>
-          <p className="micro mt-6 text-center text-white/40">© VALON MARQS LLC · MMXXVI</p>
+          <LegalLinks className="mt-6" />
         </section>
       </div>
+      {/* Entry screens only: never over the recorder or a pinned button mid-flow. */}
+      <StorageNotice />
     </main>
   );
 }

@@ -88,6 +88,17 @@ export default function Studio(props: {
   const target = stage === 0 ? 8 : ANSWER_TARGET_SEC;
   const first = props.name.split(" ")[0] || "Shrikar";
 
+  // The page can be pinch-zoomed (accessibility), but on the recorder a pinch zooms the camera, not the page.
+  // touch-action: none covers most browsers; Safari also needs its gesture events cancelled.
+  useEffect(() => {
+    const stop = (e: Event) => e.preventDefault();
+    const opts = { passive: false } as const;
+    for (const t of ["gesturestart", "gesturechange"]) document.addEventListener(t, stop, opts);
+    return () => {
+      for (const t of ["gesturestart", "gesturechange"]) document.removeEventListener(t, stop);
+    };
+  }, []);
+
   // One camera for the whole session; reopened only to flip front/back.
   useEffect(() => {
     let cancelled = false;

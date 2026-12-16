@@ -7,6 +7,9 @@ import { AUDIENCES, QUIZ, TOTAL_STEPS } from "@/lib/quiz";
 import { rulesRoadmap } from "@/lib/roadmap";
 import { cleanName, cleanPhone, isEmail } from "@/lib/format";
 import type { Audience, Roadmap } from "@/lib/types";
+import { CONSENT } from "@/lib/legal";
+import { LegalLinks } from "@/components/legal";
+import StorageNotice from "@/components/StorageNotice";
 
 type Phase = "hook" | "audience" | "q" | "teaser" | "roadmap";
 type Answers = Record<string, string | string[]>;
@@ -18,6 +21,7 @@ export default function QuizFlow() {
   const [answers, setAnswers] = useState<Answers>({});
   const [leadId, setLeadId] = useState<string | null>(null);
   const [contact, setContact] = useState({ name: "", phone: "", email: "", instagram: "" });
+  const [agreed, setAgreed] = useState(false); // contact consent, never pre-ticked
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [roadmap, setRoadmap] = useState<Roadmap | null>(null);
@@ -112,7 +116,8 @@ export default function QuizFlow() {
 
   const phoneOk = cleanPhone(contact.phone).length >= 11;
   const emailOk = isEmail(contact.email);
-  const contactOk = !!cleanName(contact.name) && (phoneOk || emailOk);
+  const detailsOk = !!cleanName(contact.name) && (phoneOk || emailOk);
+  const contactOk = detailsOk && agreed;
 
   const submitContact = async () => {
     if (!audience || !contactOk) return;
@@ -124,7 +129,7 @@ export default function QuizFlow() {
       const res = await fetch(`/api/leads/${lid}/roadmap`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ contact, answers }),
+        body: JSON.stringify({ contact, answers, consent: agreed }),
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || "Something broke. Try again.");
@@ -162,8 +167,12 @@ export default function QuizFlow() {
                 Start
               </Btn>
             </div>
-            <p className="micro mt-6 text-center text-white/40">© VALON MARQS LLC · MMXXVI</p>
+            {/* Said up front, so the contact step at the end is no surprise. */}
+            <p className="mt-4 text-center text-[14px] text-white/65">Answers save as you go. At the end we ask where to send your roadmap.</p>
+            <LegalLinks className="mt-4" />
           </div>
+          {/* Entry screen only: never over a question or the pinned button mid-flow. */}
+          <StorageNotice />
         </div>
       )}
 
@@ -238,9 +247,15 @@ export default function QuizFlow() {
             <input className="field" placeholder="Email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} aria-label="Email" />
             <input className="field" placeholder="Instagram (optional)" autoCapitalize="none" autoCorrect="off" value={contact.instagram} onChange={(e) => setContact({ ...contact, instagram: e.target.value })} aria-label="Instagram" />
             <p className="micro text-white/45">Name plus a phone or email.</p>
+            <label className="consent">
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} data-testid="quiz-consent" />
+              <span>
+                {CONSENT.lead} See our <Link href="/privacy">privacy policy</Link> and <Link href="/terms">terms</Link>.
+              </span>
+            </label>
             {error && <p className="text-[16px] text-proof-red">{error}</p>}
             <button type="submit" className="btn btn-primary mt-2" disabled={!contactOk || sending} data-testid="quiz-submit">
-              <span>{sending ? "Building it…" : "Show my roadmap"}</span>
+              <span>{sending ? "Building it…" : detailsOk && !agreed ? "Tick the box above" : "Show my roadmap"}</span>
               {!sending && <Spear className="h-[0.6em] w-auto" />}
             </button>
           </form>
@@ -287,9 +302,7 @@ function RoadmapView({ r, name, bookingUrl }: { r: Roadmap; name: string; bookin
       </Bracketed>
 
       <p className="micro mt-6 text-center text-white/40">Screenshot this. It&rsquo;s yours.</p>
-      <Link href="/" className="micro mt-3 text-center text-white/30">
-        © VALON MARQS LLC · MMXXVI
-      </Link>
+      <LegalLinks className="mt-3" />
     </div>
   );
 }

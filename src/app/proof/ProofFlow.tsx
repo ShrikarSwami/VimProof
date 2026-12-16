@@ -7,14 +7,13 @@ import { Btn, Eyebrow, Progress, Wordmark } from "@/components/ui";
 import { formatMoney, newId, parseAmountToCents, payPeriod, TIMEFRAMES, timeframeLine, cleanName } from "@/lib/format";
 import { pickSet, STORY_MAX_SEC, swapQuestion, type ProofQuestion } from "@/lib/questions";
 import { retime } from "@/lib/captions";
-import type { TranscriptSource } from "@/lib/types";
+import type { TranscriptSource, Word } from "@/lib/types";
 import { canRecord, deviceType, download, extFor, probeDuration, shareOrDownload, type DeviceType } from "@/lib/client/media";
 import { renderSVG } from "uqr";
 import { transcribeVideo } from "@/lib/client/audio";
-import { releaseSpeech } from "@/lib/client/speech";
+import { releaseSpeech, warmSpeech } from "@/lib/client/speech";
 import { proofCardPng, type Accent, type CardData } from "@/lib/client/proofcard";
 import { fullCut, primeAudio, renderTimeline, shortCut, timelineSec, type CutAnswer, type RenderResult, type RenderTake } from "@/lib/client/render";
-import EditingArt from "./EditingArt";
 import Studio, { type RecordedTake } from "./Studio";
 import { Stage } from "./Stage";
 import { useWide } from "./useWide";
@@ -40,10 +39,11 @@ function pushList(k: string, vs: string[]) {
   localStorage.setItem(k, JSON.stringify([...list, ...vs.filter((v) => !list.includes(v))]));
 }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "proof";
-const asRender = (t: ClientTake): RenderTake => ({ blob: t.blob, words: t.words, durationSec: t.durationSec, fit: t.fit, aspect: t.aspect, zoom: t.zoom });
+type ReadyFor = (id: string) => () => Promise<Word[]>;
 
-/** The edit, from whatever takes exist right now. */
-function buildCut(takes: ClientTake[], set: ProofQuestion[]) {
+/** The edit, from whatever takes exist right now. readyFor lets the encoder start before every caption is in. */
+function buildCut(takes: ClientTake[], set: ProofQuestion[], readyFor?: ReadyFor) {
+  const asRender = (t: ClientTake): RenderTake => ({ blob: t.blob, words: t.words, durationSec: t.durationSec, fit: t.fit, aspect: t.aspect, zoom: t.zoom, ready: readyFor?.(t.id) });
   const intro = takes.filter((t) => t.role === "intro" || t.role === "upload");
   const answers: (CutAnswer & { questionId: string })[] = set
     .map((q, i) => ({ q, n: i + 1, ts: takes.filter((t) => t.role === "answer" && t.index === i + 1) }))
@@ -85,7 +85,6 @@ export default function ProofFlow() {
   const [takes, setTakesState] = useState<ClientTake[]>([]);
   const [accent, setAccent] = useState<Accent>("green");
   const [cardUrl, setCardUrl] = useState<string | null>(null);
-  const [step, setStep] = useState<"captions" | "cut">("captions");
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<RenderResult | null>(null);
   const [shorts, setShorts] = useState<Record<number, ShortState>>({});
@@ -108,6 +107,12 @@ export default function ProofFlow() {
 
   useEffect(() => releaseSpeech, []);
 
+  // On-device captions: start loading the speech model as the camera opens, not after the first clip.
+  const [cfgLoaded, setCfgLoaded] = useState(false);
+  useEffect(() => {
+    if (phase === "studio" && cfgLoaded && !cfg.whisper) warmSpeech();
+  }, [phase, cfgLoaded, cfg.whisper]);
+
   // A refresh starts over from the home page, not halfway in on the name and amount form. A full page load, so
   // the "reload" record is replaced and tapping Post your proof afterwards opens the flow normally.
   useEffect(() => {
@@ -118,7 +123,10 @@ export default function ProofFlow() {
   useEffect(() => {
     fetch("/api/config")
       .then((r) => r.json())
-      .then(setCfg)
+      .then((c: ClientConfig) => {
+        setCfg(c);
+        setCfgLoaded(true);
+      })
       .catch(() => undefined);
     const n = localStorage.getItem(LS.name);
     const t = localStorage.getItem(LS.tf);
@@ -274,11 +282,15 @@ export default function ProofFlow() {
     setShowLink(false);
     setShorts({});
     setProgress(0);
-    setStep("captions");
+    // Captions and the cut run at the same time: the encoder starts on the opener right away and only waits
+    // at a clip whose captions aren't written yet.
+    const readyFor: ReadyFor = (id) => async () => {
+      await pending.current.get(id);
+      return takesRef.current.find((t) => t.id === id)?.words ?? [];
+    };
+    void Promise.all([...pending.current.values()]).then(() => releaseSpeech());
     try {
-      await Promise.all([...pending.current.values()]); // captions come from the transcripts
-      setStep("cut");
-      const out = await renderTimeline({ scenes: buildCut(takesRef.current, set).scenes, card: cardData, accent, audio, onProgress: setProgress });
+      const out = await renderTimeline({ scenes: buildCut(takesRef.current, set, readyFor).scenes, card: cardData, accent, audio, onProgress: setProgress });
       if (!out.blob.size) throw new Error("empty render");
       setResult(out);
       setPhase("final");
@@ -296,7 +308,7 @@ export default function ProofFlow() {
   /** Called inside a tap, so audio unlocks on iOS. */
   const startCut = () => {
     audioRef.current = primeAudio();
-    releaseSpeech();
+    // Not releaseSpeech() here: clips still being captioned would hang to their 60s timeout. cut() frees it.
     setPhase("processing");
     void cut();
   };
@@ -539,22 +551,28 @@ export default function ProofFlow() {
   }
 
   if (phase === "processing") {
-    // One bar for the whole build: captions are the first 30%, the cut and proof card the rest.
+    // Captions and the cut run together, so one number covers both: the encoder's progress.
     const captioned = takes.filter((t) => t.status === "done").length;
-    const overall = step === "captions" ? 0.3 * (takes.length ? captioned / takes.length : 0) : 0.3 + 0.7 * progress;
-    const pct = Math.round(overall * 100);
+    const pct = Math.round(progress * 100);
+    const R = 54;
+    const C = 2 * Math.PI * R;
     screen = (
       <Stage top={<Wordmark className="h-6" />} aside={<Wordmark className="h-8" />}>
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-prussian px-[8cqw] text-center" data-testid="processing">
-          <EditingArt className="w-[70%]" />
-          <h2 className="heading mt-[7cqw] text-[clamp(30px,10cqw,48px)] leading-none text-white">Building your video</h2>
-          <p className="impact mt-[3cqw] text-[clamp(40px,15cqw,72px)] leading-none text-petal tabular-nums" data-testid="build-pct">
-            {pct}%
-          </p>
-          {/* A real load bar: thick, petal on navy, fills from start to finish. */}
-          <div className="mt-[4cqw] h-3 w-full border border-petal/40 bg-white/5" role="progressbar" aria-label="Building your video" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full bg-petal transition-[width] duration-500 ease-out" style={{ width: `${Math.max(3, pct)}%` }} />
+          {/* Loading circle: a petal ring that fills with the build, the percent inside, a slow spin so it never looks stuck. */}
+          <div className="relative aspect-square w-[52%]" role="progressbar" aria-label="Building your video" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} data-testid="build-ring">
+            <svg viewBox="0 0 120 120" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
+              <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(229,211,199,0.15)" strokeWidth="6" />
+              <circle cx="60" cy="60" r={R} fill="none" stroke="#E5D3C7" strokeWidth="6" strokeDasharray={`${Math.max(0.02, progress) * C} ${C}`} className="transition-[stroke-dasharray] duration-300 ease-out" />
+            </svg>
+            <svg viewBox="0 0 120 120" className="build-spin absolute inset-0 h-full w-full" aria-hidden="true">
+              <circle cx="60" cy="6" r="3.2" fill="#FFFFFF" />
+            </svg>
+            <p className="impact absolute inset-0 flex items-center justify-center text-[clamp(40px,14cqw,68px)] leading-none text-white tabular-nums" data-testid="build-pct">
+              {pct}%
+            </p>
           </div>
+          <h2 className="heading mt-[8cqw] text-[clamp(30px,10cqw,48px)] leading-none text-white">Building your video</h2>
           <ol className="mt-[6cqw] flex w-full flex-col gap-2 text-left text-[16px] text-white/70">
             <li className="flex justify-between">
               <span>Clips in</span>
@@ -562,14 +580,14 @@ export default function ProofFlow() {
             </li>
             <li className="flex justify-between">
               <span>Captions</span>
-              <span className={step === "cut" ? "text-white" : "text-petal"}>{step === "cut" ? "Done" : `${captioned} of ${takes.length}`}</span>
+              <span className={captioned === takes.length ? "text-white" : "text-petal"}>{captioned === takes.length ? "Done" : `${captioned} of ${takes.length}`}</span>
             </li>
             <li className="flex justify-between">
               <span>Video + proof card</span>
-              <span className={step === "cut" ? "text-petal" : ""}>{step === "cut" ? "Building…" : "Next"}</span>
+              <span className={pct >= 100 ? "text-white" : "text-petal"}>{pct >= 100 ? "Done" : "Building…"}</span>
             </li>
           </ol>
-          <p className="italic-sub mt-[7cqw] text-[16px] text-white/70">Keep this screen open. Takes about a minute.</p>
+          <p className="italic-sub mt-[7cqw] text-[16px] text-white/70">Keep this screen open.</p>
         </div>
       </Stage>
     );

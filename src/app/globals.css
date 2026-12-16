@@ -389,3 +389,18 @@ input[type="number"]::-webkit-outer-spin-button {
     animation: none;
   }
 }
+
+/* Build screen: a dot that circles the loading ring, so the screen never looks frozen. */
+.build-spin {
+  animation: build-spin 1.4s linear infinite;
+}
+@keyframes build-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .build-spin {
+    animation: none;
+  }
+}

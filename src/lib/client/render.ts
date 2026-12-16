@@ -29,7 +29,22 @@ const S = OUT_W / 1080; // everything is drawn in 1080x1920 units
 const END_CARD_SEC = 2.8;
 const FADE_SEC = 0.3;
 
-export type RenderTake = { blob: Blob; words: Word[]; durationSec: number; fit?: boolean; aspect?: number; zoom?: number }; // fit = Full frame; zoom = digital zoom
+export type RenderTake = {
+  blob: Blob;
+  words: Word[];
+  durationSec: number;
+  fit?: boolean; // Full frame
+  aspect?: number;
+  zoom?: number; // digital zoom
+  /** Captions still being written: resolves with the words. The encoder waits for it only when it reaches this clip. */
+  ready?: () => Promise<Word[]>;
+};
+
+async function settle(scene: Scene) {
+  if (scene.kind !== "clip" || !scene.take.ready) return;
+  scene.take.words = await scene.take.ready();
+  scene.take.ready = undefined;
+}
 
 type Ctx = CanvasRenderingContext2D;
 type Kit = { card: CardData; accent: Accent; fonts: Fonts; assets: CardAssets };
@@ -222,7 +237,7 @@ function captions(ctx: Ctx, page: CaptionPage | null, t: number, k: Kit) {
   });
 }
 
-export type BeginScene = (scene: Scene) => (t: number, picture?: Picture) => void;
+export type BeginScene = (scene: Scene) => Promise<(t: number, picture?: Picture) => void>;
 
 // ---- render ----
 
@@ -256,7 +271,8 @@ export async function renderTimeline(opts: {
 
   let done = 0;
   let percent = -1;
-  const begin: BeginScene = (scene) => {
+  const begin: BeginScene = async (scene) => {
+    await settle(scene); // the clip's captions, if they're still being written
     const offset = done;
     const dur = scene.kind === "card" ? scene.dur : scene.take.durationSec;
     done += dur;
@@ -294,6 +310,8 @@ export async function renderTimeline(opts: {
     // Legacy Safari and devices with playback-only codecs can still export.
     console.warn("Using real-time video export", error);
     done = 0;
+    // Real-time recording can't pause between scenes, so every caption has to be in first.
+    for (const scene of scenes) await settle(scene);
     ctx.fillStyle = CARD_BLACK;
     ctx.fillRect(0, 0, 1080, 1920);
     result = await recordPlayback(canvas, scenes, begin, opts.audio);
@@ -328,7 +346,7 @@ async function recordPlayback(canvas: HTMLCanvasElement, scenes: Scene[], begin:
   try {
     rec.start();
     for (const scene of scenes) {
-      const draw = begin(scene);
+      const draw = await begin(scene);
       if (scene.kind === "card") {
         const from = ac.currentTime;
         while (ac.currentTime - from < scene.dur) {

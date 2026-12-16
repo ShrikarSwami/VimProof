@@ -37,7 +37,7 @@ export async function encode(
   try {
     await output.start();
     for (const scene of scenes) {
-      const draw = begin(scene);
+      const draw = await begin(scene); // waits only if this clip's captions are still being written
       const clip = scene.kind === "clip" ? await openClip(scene.take.blob) : null;
       try {
         const duration = clip?.duration ?? (scene.kind === "card" ? scene.dur : scene.take.durationSec);

@@ -92,7 +92,7 @@ test("phone: one clip per question in the 9:16 frame, auto cut, send to boss, sh
 
   // Straight into processing, then the finished video in the same frame.
   await expect(page.getByTestId("processing")).toBeVisible();
-  await expect(page.getByTestId("editing-art")).toBeVisible();
+  await expect(page.getByTestId("build-ring")).toBeVisible();
   const upload = page.waitForRequest((r) => r.url().endsWith("/api/videos") && r.method() === "POST", { timeout: 120_000 });
   await expect(page.getByTestId("final-video")).toBeVisible({ timeout: 120_000 });
   const subId = (await upload).postDataJSON().id as string;
@@ -154,7 +154,7 @@ test("upload fallback: one file becomes opener + video + proof card", async ({ p
     await route.continue();
   });
   await page.getByTestId("upload").setInputFiles(path.join(__dirname, "../fixtures/upload.mp4"));
-  const art = page.getByTestId("editing-art");
+  const art = page.getByTestId("build-ring");
   await expect(art).toBeVisible();
   await expect(page.getByTestId("processing")).toContainText("Building your video");
   const motions = () => art.evaluate((svg) => svg.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
@@ -162,7 +162,7 @@ test("upload fallback: one file becomes opener + video + proof card", async ({ p
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(motions).toBe(0);
   resume();
-  await expect(page.getByRole("progressbar")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Building your video" })).toBeVisible();
   await expect(page.getByTestId("final-video")).toBeVisible({ timeout: 90_000 });
   await expect(art).toHaveCount(0);
   await expect(page.getByTestId("saved")).toHaveText("Saved to the playbook", { timeout: 15_000 });

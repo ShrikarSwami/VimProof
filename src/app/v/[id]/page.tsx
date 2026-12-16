@@ -65,7 +65,7 @@ async function Watch({ params }: { params: PageProps<"/v/[id]">["params"] }) {
   );
   return (
     <Shell aside={info(true)} below={info(false)}>
-      <video src={src} className="absolute inset-0 h-full w-full bg-pitch object-cover" controls playsInline preload="metadata" data-testid="watch-video" />
+      <video src={src} className="absolute inset-0 h-full w-full bg-prussian object-cover" controls playsInline preload="metadata" data-testid="watch-video" />
     </Shell>
   );
 }

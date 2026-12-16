@@ -609,7 +609,7 @@ export default function ProofFlow() {
           </>
         )}
         {showLink && share.url && (
-          <div className="border border-petal/40 bg-black/30 p-3" data-testid="share-link-box">
+          <div className="border border-petal/40 bg-prussian/30 p-3" data-testid="share-link-box">
             <p className="micro text-white/55">Link for your boss</p>
             <div className="mt-2 flex items-center gap-2">
               <input readOnly value={share.url} className="min-w-0 flex-1 bg-transparent text-[15px] text-petal outline-none" onFocus={(e) => e.currentTarget.select()} data-testid="share-link" />
@@ -712,7 +712,7 @@ export default function ProofFlow() {
         below={wide ? undefined : <div className="flex flex-col gap-6">{primary}{extras}</div>}
       >
         {resultUrl ? (
-          <video src={`${resultUrl}#t=1.4`} className="absolute inset-0 h-full w-full bg-pitch object-cover" controls playsInline data-testid="final-video" />
+          <video src={`${resultUrl}#t=1.4`} className="absolute inset-0 h-full w-full bg-prussian object-cover" controls playsInline data-testid="final-video" />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           cardUrl && <img src={cardUrl} alt="Proof card" className="absolute inset-0 h-full w-full object-cover" />
@@ -816,7 +816,7 @@ function Captions(props: { takes: ClientTake[]; set: ProofQuestion[]; onEdit: (i
               {clipLabel(t)} · {Math.round(t.durationSec)}s · {t.role === "answer" ? (props.set[t.index - 1]?.text ?? t.prompt) : t.prompt}
             </p>
             <textarea
-              className="mt-2 min-h-[84px] w-full resize-y border border-petal/25 bg-black/25 p-3 text-[16px] leading-snug text-white outline-none focus:border-petal"
+              className="mt-2 min-h-[84px] w-full resize-y border border-petal/25 bg-prussian/25 p-3 text-[16px] leading-snug text-white outline-none focus:border-petal"
               value={t.transcript}
               disabled={t.status === "pending"}
               placeholder={t.status === "pending" ? "Transcribing…" : "What you said…"}

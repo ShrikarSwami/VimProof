@@ -144,9 +144,9 @@ function fitDraw(ctx: Ctx, v: Picture, zoom: number, aspect?: number, dz = 1) {
 
 function band(ctx: Ctx, k: Kit) {
   const g = ctx.createLinearGradient(0, 0, 0, 470);
-  g.addColorStop(0, "rgba(23,20,17,0.88)");
-  g.addColorStop(0.6, "rgba(23,20,17,0.45)");
-  g.addColorStop(1, "rgba(23,20,17,0)");
+  g.addColorStop(0, "rgba(1,28,58,0.88)");
+  g.addColorStop(0.6, "rgba(1,28,58,0.45)");
+  g.addColorStop(1, "rgba(1,28,58,0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 1080, 470);
   const wm = k.assets.wordmark;
@@ -156,7 +156,7 @@ function band(ctx: Ctx, k: Kit) {
   ctx.fillStyle = ACCENT_TEXT[k.accent];
   ctx.font = `176px ${k.fonts.anton}`;
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.55)";
+  ctx.shadowColor = "rgba(1,28,58,0.55)";
   ctx.shadowBlur = 20;
   ctx.shadowOffsetY = 6;
   ctx.fillText(k.card.amount, 540, 345);
@@ -168,8 +168,8 @@ function band(ctx: Ctx, k: Kit) {
 
 function footer(ctx: Ctx, k: Kit) {
   const g = ctx.createLinearGradient(0, 1660, 0, 1920);
-  g.addColorStop(0, "rgba(23,20,17,0)");
-  g.addColorStop(1, "rgba(23,20,17,0.8)");
+  g.addColorStop(0, "rgba(1,28,58,0)");
+  g.addColorStop(1, "rgba(1,28,58,0.8)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 1660, 1080, 260);
   ctx.fillStyle = ACCENT_TEXT[k.accent];
@@ -207,7 +207,7 @@ function captions(ctx: Ctx, page: CaptionPage | null, t: number, k: Kit) {
     line.forEach((w, i) => {
       const live = t >= w.s && t < w.e;
       ctx.lineWidth = 16;
-      ctx.strokeStyle = "rgba(0,0,0,0.85)";
+      ctx.strokeStyle = "rgba(1,28,58,0.85)";
       ctx.strokeText(w.text, x, y);
       if (live && k.accent === "white") {
         ctx.fillStyle = CREAM;

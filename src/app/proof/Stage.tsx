@@ -24,7 +24,7 @@ export function Stage(props: {
           {props.top && <div className="shrink-0 px-4 pb-2 pt-3 lg:hidden">{props.top}</div>}
           <div className={`relative flex min-h-0 items-center justify-center [container-type:size] ${scroll ? "h-[calc(100dvh-12.5rem)] shrink-0 lg:h-auto lg:flex-1" : "flex-1"}`}>
             <div
-              className="relative aspect-[9/16] w-[min(100cqw,calc(100cqh*9/16))] overflow-hidden bg-pitch outline outline-1 outline-white/10 [container-type:inline-size]"
+              className="relative aspect-[9/16] w-[min(100cqw,calc(100cqh*9/16))] overflow-hidden bg-prussian outline outline-1 outline-white/10 [container-type:inline-size]"
               data-testid="frame"
             >
               {props.children}

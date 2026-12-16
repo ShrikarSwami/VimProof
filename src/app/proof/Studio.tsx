@@ -39,7 +39,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 // Camera controls look like the iPhone Camera app: system font, round glass buttons, white shutter ring.
 const IOS: CSSProperties = { fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif' };
 const DIGITAL_ZOOM: ZoomRange = { min: 1, max: 3, step: 0.1, value: 1 };
-const ROUND = "flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition active:scale-95 active:bg-white/25 disabled:opacity-35";
+const ROUND = "flex h-11 w-11 items-center justify-center rounded-full bg-prussian/35 text-white backdrop-blur-md transition active:scale-95 active:bg-white/25 disabled:opacity-35";
 
 export default function Studio(props: {
   name: string;
@@ -375,13 +375,13 @@ export default function Studio(props: {
       )}
 
       {mode === "opening" && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/70">
+        <div className="absolute inset-0 flex items-center justify-center bg-prussian/70">
           <p className="italic-sub text-white/70">Opening the camera…</p>
         </div>
       )}
 
       {mode === "ready" && (
-        <div className={`absolute inset-0 flex flex-col px-[7cqw] pb-[6cqw] pt-[17cqw] transition-colors ${countdown > 0 ? "bg-black/15" : "bg-black/55"} touch-none`}
+        <div className={`absolute inset-0 flex flex-col px-[7cqw] pb-[6cqw] pt-[17cqw] transition-colors ${countdown > 0 ? "bg-prussian/15" : "bg-prussian/55"} touch-none`}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={() => (pinch.current = null)}
@@ -390,11 +390,11 @@ export default function Studio(props: {
           {countdown > 0 ? null : (
             <>
               {/* Small label on top, then the question itself, highlighted so it reads over any background. */}
-              <p className="impact text-[clamp(16px,5cqw,24px)] leading-none text-petal">
+              <p className="impact text-[clamp(14px,4.2cqw,20px)] leading-none tracking-[0.06em] text-petal/85">
                 {q ? `Question ${pad(stage)} / ${pad(total)}` : "Let’s begin"}
               </p>
               <div className="mt-[3cqw] flex items-start justify-between gap-[3cqw]">
-                <h2 className="heading text-[clamp(26px,8.6cqw,44px)] leading-[1.08]" data-testid="cue">
+                <h2 className="heading text-[clamp(30px,10.5cqw,54px)] leading-[1.06]" data-testid="cue">
                   <span className="bg-petal px-[1.6cqw] text-prussian [box-decoration-break:clone] [-webkit-box-decoration-break:clone]">{q ? q.text : INTRO.text}</span>
                 </h2>
                 {/* Reads the question out loud. Off while recording, so the voice never ends up in the clip. */}
@@ -411,7 +411,7 @@ export default function Studio(props: {
           )}
           <div className="mt-auto flex flex-col items-center">
             {stops.length > 1 && (
-              <div className="mb-[3cqw] flex items-center gap-1 rounded-full bg-black/45 p-1 backdrop-blur-md" style={IOS} role="group" aria-label="Camera zoom" data-testid="zoom">
+              <div className="mb-[3cqw] flex items-center gap-1 rounded-full bg-prussian/45 p-1 backdrop-blur-md" style={IOS} role="group" aria-label="Camera zoom" data-testid="zoom">
                 {stops.map((z) => {
                   const active = !!zoom && Math.abs(zoom.value - z) < 0.05;
                   return (
@@ -486,10 +486,10 @@ export default function Studio(props: {
 
       {mode === "recording" && (
         <>
-          <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/75 to-transparent px-[6cqw] pb-[10cqw] pt-[17cqw]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-prussian/75 to-transparent px-[6cqw] pb-[10cqw] pt-[17cqw]">
             <p className="heading text-[clamp(17px,5.4cqw,26px)] leading-tight text-white/85">{q ? q.text : INTRO.text}</p>
           </div>
-          <div className="absolute inset-x-0 bottom-0 flex flex-col items-center bg-gradient-to-t from-black/70 to-transparent pb-[6cqw] pt-[12cqw]">
+          <div className="absolute inset-x-0 bottom-0 flex flex-col items-center bg-gradient-to-t from-prussian/70 to-transparent pb-[6cqw] pt-[12cqw]">
             <p className="mb-[3cqw] text-[13px] font-medium text-white/75" style={IOS}>
               Aim for about {target}s · stops at {mm(cap)}
             </p>
@@ -511,7 +511,7 @@ export default function Studio(props: {
             )}
           </div>
           {mode === "recording" ? (
-            <span className="rounded-full bg-proof-red px-3 py-1 text-[15px] font-semibold tabular-nums text-white" data-testid="timer">
+            <span className="rounded-full bg-petal px-3 py-1 text-[15px] font-semibold tabular-nums text-prussian" data-testid="timer">
               {mm(elapsed)}
             </span>
           ) : (
@@ -549,7 +549,7 @@ export default function Studio(props: {
       )}
 
       {camDebug && (
-        <pre className="pointer-events-none absolute inset-x-[3cqw] bottom-[46cqw] z-10 whitespace-pre-wrap break-all bg-black/75 p-2 font-mono text-[10px] leading-snug text-lime-300" data-testid="camdebug">
+        <pre className="pointer-events-none absolute inset-x-[3cqw] bottom-[46cqw] z-10 whitespace-pre-wrap break-all bg-prussian/75 p-2 font-mono text-[10px] leading-snug text-lime-300" data-testid="camdebug">
           {camDebug.join("\n")}
           {`\nframe ${fit ? "Full frame" : "Fill"} · zoom ${digital ? "digital" : "camera"} ${zoom?.value ?? 1}x`}
         </pre>
@@ -558,7 +558,7 @@ export default function Studio(props: {
       {countdown > 0 && (
         <span
           key={countdown}
-          className="count-pop pointer-events-none absolute inset-0 flex items-center justify-center text-[38cqw] font-extralight leading-none tabular-nums text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.45)]"
+          className="count-pop pointer-events-none absolute inset-0 flex items-center justify-center text-[38cqw] font-extralight leading-none tabular-nums text-white drop-shadow-[0_2px_16px_rgba(1,28,58,0.45)]"
           style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif' }}
           aria-live="assertive"
           data-testid="countdown"
@@ -568,7 +568,7 @@ export default function Studio(props: {
       )}
 
       {mode === "review" && review && (
-        <div className="absolute inset-0 bg-pitch" data-testid="review">
+        <div className="absolute inset-0 bg-prussian" data-testid="review">
           {/* The clip as it'll appear in the video: unmirrored, same crop, amount band on top. */}
           {review.fit && (
             <video key={`${review.url}-fill`} src={review.url} className="absolute inset-0 h-full w-full scale-110 object-cover blur-[3.3cqw] brightness-[0.55]" playsInline loop muted autoPlay aria-hidden="true" />
@@ -590,8 +590,8 @@ export default function Studio(props: {
             data-testid="review-video"
           />
           <BandPreview name={props.name} amount={props.amount} accent={props.accent} />
-          {muted && <p className="micro pointer-events-none absolute right-[4cqw] top-[46cqw] bg-black/60 px-2 py-1 text-white/80">Tap for sound</p>}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-[6cqw] pb-[6cqw] pt-[16cqw]">
+          {muted && <p className="micro pointer-events-none absolute right-[4cqw] top-[46cqw] bg-prussian/60 px-2 py-1 text-white/80">Tap for sound</p>}
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-prussian/90 via-prussian/60 to-transparent px-[6cqw] pb-[6cqw] pt-[16cqw]">
             <p className="micro text-white/65">
               Watch it back · {Math.round(review.sec)}s
             </p>
@@ -628,7 +628,7 @@ function RecordButton({ recording, counting = false, ring, onClick }: { recordin
         <circle cx="50" cy="50" r="46" fill="none" stroke="#ffffff" strokeWidth="5" />
         {recording && <circle cx="50" cy="50" r="46" fill="none" stroke="#E5D3C7" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${ring * 289} 289`} />}
       </svg>
-      <span className={`bg-proof-red transition-all duration-200 ${recording ? "h-[34%] w-[34%] rounded-[18%]" : "h-[78%] w-[78%] rounded-full"}`} />
+      <span className={`bg-petal transition-all duration-200 ${recording ? "h-[34%] w-[34%] rounded-[18%]" : "h-[78%] w-[78%] rounded-full"}`} />
     </button>
   );
 }
@@ -638,13 +638,13 @@ export function BandPreview({ name, amount, accent }: { name: string; amount: st
   return (
     <div
       className="pointer-events-none absolute inset-x-0 top-0 h-[43.5cqw]"
-      style={{ background: "linear-gradient(rgba(23,20,17,0.88), rgba(23,20,17,0.45) 60%, rgba(23,20,17,0))" }}
+      style={{ background: "linear-gradient(rgba(1,28,58,0.88), rgba(1,28,58,0.45) 60%, rgba(1,28,58,0))" }}
       aria-hidden="true"
       data-testid="band"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/wordmark-petal.png" alt="" className="absolute left-1/2 top-[5.9cqw] w-[35.2cqw] -translate-x-1/2 brightness-110" />
-      <p className="impact absolute inset-x-0 top-[17.6cqw] text-center text-[16.3cqw] leading-none" style={{ color: ACCENT_TEXT[accent], textShadow: "0 0.55cqw 1.9cqw rgba(0,0,0,0.55)" }}>
+      <p className="impact absolute inset-x-0 top-[17.6cqw] text-center text-[16.3cqw] leading-none" style={{ color: ACCENT_TEXT[accent], textShadow: "0 0.55cqw 1.9cqw rgba(1,28,58,0.55)" }}>
         {amount}
       </p>
       <p className="absolute inset-x-0 top-[34.4cqw] text-center text-[4.1cqw] font-bold italic leading-none text-cream" style={{ fontFamily: "var(--font-garamond)" }}>

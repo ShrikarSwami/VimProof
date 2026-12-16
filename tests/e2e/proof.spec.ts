@@ -162,3 +162,15 @@ test("camera denied shows the fix and the upload path", async ({ browser }) => {
   await expect(page.getByRole("button", { name: "Upload a video" })).toBeVisible();
   await ctx.close();
 });
+
+test("refreshing the proof flow goes back to the home page", async ({ page }) => {
+  await page.goto("/proof");
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("link", { name: /post your proof/i })).toBeVisible();
+  // Coming from home is a normal visit, so the form opens as usual.
+  await page.getByRole("link", { name: /post your proof/i }).click();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+});
+

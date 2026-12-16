@@ -110,6 +110,13 @@ export default function ProofFlow() {
 
   useEffect(() => releaseSpeech, []);
 
+  // A refresh starts over from the home page, not halfway in on the name and amount form. A full page load, so
+  // the "reload" record is replaced and tapping Post your proof afterwards opens the flow normally.
+  useEffect(() => {
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (nav?.type === "reload") window.location.replace("/");
+  }, []);
+
   useEffect(() => {
     fetch("/api/config")
       .then((r) => r.json())

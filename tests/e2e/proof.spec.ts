@@ -43,27 +43,12 @@ test("phone: one clip per question in the 9:16 frame, auto cut, send to boss, sh
   expect(frame.width).toBeLessThanOrEqual(vp.width);
   expect(frame.height).toBeLessThan(vp.height);
 
-  // Camera controls: phones start in Full frame (whole picture, nothing cut), can switch to Fill, and flip.
-  const fit = page.getByTestId("fit");
-  const objectFit = () => page.getByTestId("live").evaluate((v) => getComputedStyle(v).objectFit);
-  await expect(fit).toHaveAttribute("aria-pressed", "true");
-  await expect(fit).toHaveText("Full frame");
-  expect(await objectFit()).toBe("contain");
-  await fit.click();
-  await expect(fit).toHaveText("Fill");
-  expect(await objectFit()).toBe("cover");
-  await fit.click();
-  // Zoom works with or without hardware zoom: the test camera has none, so this is the digital fallback.
-  const zoomBar = page.getByTestId("zoom");
-  await expect(zoomBar).toBeVisible();
-  await zoomBar.getByRole("button", { name: "Zoom 2x" }).click();
-  await expect(zoomBar.getByRole("button", { name: "Zoom 2x" })).toHaveAttribute("aria-pressed", "true");
-  const scaleY = () => page.getByTestId("live").evaluate((v) => new DOMMatrix(getComputedStyle(v).transform).d);
-  expect(await scaleY()).toBeCloseTo(2, 1);
-  await zoomBar.getByRole("button", { name: "Zoom 1x" }).click();
-  expect(await scaleY()).toBeCloseTo(1, 1);
-  await page.getByTestId("flip").click();
-  await expect(page.getByTestId("prompt")).toBeVisible(); // back to ready once the other camera is live
+  // A straight vertical camera, fully zoomed out, filling the frame. No zoom, flip or Full frame controls.
+  await page.waitForFunction(() => ((document.querySelector("[data-testid=live]") as HTMLVideoElement)?.videoHeight ?? 0) > 0);
+  const shape = await page.getByTestId("live").evaluate((v: HTMLVideoElement) => ({ w: v.videoWidth, h: v.videoHeight, fit: getComputedStyle(v).objectFit }));
+  expect(shape.h).toBeGreaterThan(shape.w);
+  expect(shape.fit).toBe("cover");
+  for (const id of ["zoom", "fit", "flip"]) await expect(page.getByTestId(id)).toHaveCount(0);
 
   // Intro: record, watch back with the amount band, retake, record again, keep.
   await record(page, 1500);

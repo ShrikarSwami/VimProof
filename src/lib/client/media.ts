@@ -51,56 +51,88 @@ export function deviceType(): DeviceType {
 
 export type Facing = "user" | "environment";
 
-const isFullSensor = (t: MediaStreamTrack) => {
-  const { width = 0, height = 0 } = t.getSettings();
-  const r = Math.max(width, height) / Math.max(1, Math.min(width, height));
-  return Math.abs(r - 4 / 3) < 0.05; // phone sensors are 4:3; a 16:9 mode is a crop, i.e. zoomed in
-};
+/** What the camera actually delivered on each try. Shown on the recorder with ?camdebug=1. */
+export type CameraTry = { ask: string; reported: string; drawn: string; kept: boolean };
+export const cameraLog: { tries: CameraTry[] } = { tries: [] };
+
+const is43 = (w: number, h: number) => w > 0 && h > 0 && Math.abs(Math.max(w, h) / Math.min(w, h) - 4 / 3) < 0.05;
 
 /**
- * Widest view the camera has. Phones: the 4:3 sensor mode (a 16:9 request makes iPhones crop the
- * sensor, which looks zoomed in), at minimum zoom. Laptops: the webcam's native landscape.
+ * The picture's real size, read from a hidden video element. iOS reports the sensor preset in
+ * getSettings() (often landscape and sometimes a 16:9 crop) while it draws something else, so
+ * the drawn frame is the only number to trust. Falls back to getSettings() if no frame arrives.
+ */
+async function drawnSize(stream: MediaStream): Promise<{ w: number; h: number }> {
+  const v = document.createElement("video");
+  v.muted = true;
+  v.playsInline = true;
+  v.srcObject = stream;
+  await Promise.race([
+    new Promise<void>((r) => {
+      if (v.readyState >= 1) r();
+      v.onloadedmetadata = () => r();
+    }),
+    new Promise<void>((r) => setTimeout(r, 1500)),
+  ]);
+  const size = { w: v.videoWidth, h: v.videoHeight };
+  v.srcObject = null;
+  if (size.w && size.h) return size;
+  const { width = 0, height = 0 } = stream.getVideoTracks()[0]?.getSettings() ?? {};
+  return { w: width, h: height };
+}
+
+/**
+ * Widest view the camera has. Phones: the 4:3 sensor mode. A 16:9 mode is a crop of the sensor,
+ * which looks zoomed in. iPhones (Safari and Chrome alike, both WebKit) pick the right preset when
+ * asked for landscape sizes, so those go first, then portrait. Laptops: the webcam's native landscape.
  */
 export async function openCamera(kind: DeviceType = "phone", facing: Facing = "user"): Promise<MediaStream> {
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const video = (size: MediaTrackConstraints) => ({ facingMode: facing, ...size, frameRate: { ideal: 30 } });
-  const tries: MediaStreamConstraints[] =
-    kind === "laptop"
-      ? [{ audio, video: video({ width: { ideal: 1920 }, height: { ideal: 1080 } }) }]
-      : [
-          // Browsers disagree on whether width/height mean portrait or the sensor's landscape. Try both, keep the full-sensor one.
-          { audio, video: video({ width: { ideal: 1440 }, height: { ideal: 1920 } }) },
-          { audio, video: video({ width: { ideal: 1920 }, height: { ideal: 1440 } }) },
-        ];
-  tries.push({ audio, video: { facingMode: facing } }, { audio: true, video: true });
+  const video = (w: number, h: number) => ({ facingMode: facing, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } });
+  const sized: [number, number][] = kind === "laptop" ? [[1920, 1080]] : [[1920, 1440], [1440, 1920], [1280, 960], [960, 1280]];
+  const tries: { ask: string; c: MediaStreamConstraints; check: boolean }[] = [
+    ...sized.map(([w, h]) => ({ ask: `${w}x${h}`, c: { audio, video: video(w, h) }, check: kind === "phone" })),
+    { ask: "any", c: { audio, video: { facingMode: facing } }, check: false },
+    { ask: "default", c: { audio: true, video: true }, check: false },
+  ];
+  cameraLog.tries = [];
 
   let lastErr: unknown;
-  let fallback: MediaStream | null = null;
-  for (const [i, c] of tries.entries()) {
+  // First size that worked but wasn't 4:3. Closed right away (iOS runs one capture at a time, so a
+  // second open can blank it) and reopened only if no 4:3 size turns up.
+  let fallback: (typeof tries)[number] | null = null;
+  for (const t of tries) {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia(c);
-      const track = stream.getVideoTracks()[0];
-      // A phone stream that isn't the full sensor: keep it as a fallback, try the next shape.
-      if (kind === "phone" && i < 2 && track && !isFullSensor(track)) {
-        if (fallback) stopStream(stream);
-        else fallback = stream;
+      const stream = await navigator.mediaDevices.getUserMedia(t.c);
+      const { width = 0, height = 0 } = stream.getVideoTracks()[0]?.getSettings() ?? {};
+      const drawn = t.check ? await drawnSize(stream) : { w: 0, h: 0 };
+      const entry: CameraTry = { ask: t.ask, reported: `${width}x${height}`, drawn: t.check ? `${drawn.w}x${drawn.h}` : "-", kept: false };
+      cameraLog.tries.push(entry);
+      if (t.check && !is43(drawn.w, drawn.h)) {
+        stopStream(stream);
+        fallback ??= t;
         continue;
       }
-      if (fallback && fallback !== stream) stopStream(fallback);
+      if (fallback && !t.check) {
+        // Nothing came back 4:3: use the first size that worked rather than whatever the browser defaults to.
+        stopStream(stream);
+        break;
+      }
+      entry.kept = true;
       await zoomTo(stream, "min");
       return stream;
     } catch (e) {
       lastErr = e;
       const name = (e as DOMException)?.name;
-      if (name === "NotAllowedError" || name === "SecurityError") {
-        stopStream(fallback);
-        throw e;
-      }
+      cameraLog.tries.push({ ask: t.ask, reported: "error", drawn: name ?? "error", kept: false });
+      if (name === "NotAllowedError" || name === "SecurityError") throw e;
     }
   }
   if (fallback) {
-    await zoomTo(fallback, "min");
-    return fallback;
+    const stream = await navigator.mediaDevices.getUserMedia(fallback.c);
+    cameraLog.tries.push({ ask: `${fallback.ask} again`, reported: "-", drawn: "-", kept: true });
+    await zoomTo(stream, "min");
+    return stream;
   }
   throw lastErr;
 }

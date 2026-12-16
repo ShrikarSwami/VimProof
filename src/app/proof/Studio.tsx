@@ -7,6 +7,7 @@ import { ANSWER_CAP_SEC, ANSWER_TARGET_SEC, INTRO, INTRO_CAP_SEC, NUDGE_UNDER_SE
 import type { SegmentRole } from "@/lib/types";
 import { newId } from "@/lib/format";
 import {
+  cameraLog,
   hasTorch,
   openCamera,
   setTorch,
@@ -80,6 +81,8 @@ export default function Studio(props: {
   const [torchOn, setTorchOn] = useState(false);
   const [screenLight, setScreenLight] = useState(false);
   const pinch = useRef<{ dist: number; zoom: number } | null>(null);
+  // ?camdebug=1: what the camera actually delivered, for checking a phone without dev tools.
+  const [camDebug, setCamDebug] = useState<string[] | null>(null);
 
   const total = questions.length;
   const clips = total + 1;
@@ -105,6 +108,21 @@ export default function Studio(props: {
         setDigital(!hw);
         setTorchCap(hasTorch(stream));
         setTorchOn(false);
+        if (new URLSearchParams(location.search).has("camdebug")) {
+          const t = stream.getVideoTracks()[0];
+          const caps = (t?.getCapabilities?.() ?? {}) as { width?: { max?: number }; height?: { max?: number }; zoom?: { min: number; max: number } };
+          const show = () => {
+            const v = liveRef.current;
+            setCamDebug([
+              navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 120),
+              `${facing} · ${t?.label ?? "?"}`,
+              ...cameraLog.tries.map((x) => `${x.kept ? "✓" : "·"} ask ${x.ask} → reported ${x.reported}, drawn ${x.drawn}`),
+              `live video ${v?.videoWidth ?? 0}x${v?.videoHeight ?? 0}`,
+              `max ${caps.width?.max ?? "?"}x${caps.height?.max ?? "?"} · zoom ${caps.zoom ? `${caps.zoom.min}-${caps.zoom.max}` : "none"}`,
+            ]);
+          };
+          setTimeout(show, 800);
+        }
         setMode((m) => (m === "opening" ? "ready" : m));
       })
       .catch((e: DOMException) => {
@@ -502,6 +520,13 @@ export default function Studio(props: {
             </button>
           </div>
         </div>
+      )}
+
+      {camDebug && (
+        <pre className="pointer-events-none absolute inset-x-[3cqw] bottom-[46cqw] z-10 whitespace-pre-wrap break-all bg-black/75 p-2 font-mono text-[10px] leading-snug text-lime-300" data-testid="camdebug">
+          {camDebug.join("\n")}
+          {`\nframe ${fit ? "Full frame" : "Fill"} · zoom ${digital ? "digital" : "camera"} ${zoom?.value ?? 1}x`}
+        </pre>
       )}
 
       {countdown > 0 && (

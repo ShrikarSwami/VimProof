@@ -15,8 +15,8 @@ export default function Cookies() {
   return (
     <LegalPage title="Cookie policy">
       <p>
-        We only use what the site needs to work. <b>No analytics, ad or tracking cookies, and nothing from third parties.</b> Because
-        everything here is strictly necessary, there&rsquo;s nothing to opt in or out of.
+        We only store what the site needs to work. <b>No ad or tracking cookies.</b> Vercel Web Analytics counts page views
+        without cookies or device storage. Because the storage below is strictly necessary, there&rsquo;s nothing to opt in or out of.
       </p>
       <h2>What we store</h2>
       <div className="mt-3 flex flex-col gap-3">

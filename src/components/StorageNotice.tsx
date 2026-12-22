@@ -30,7 +30,7 @@ export default function StorageNotice() {
     <div role="region" aria-label="Storage notice" className="fixed inset-x-0 bottom-0 z-50 border-t border-petal/40 bg-prussian/95 px-5 py-4 backdrop-blur">
       <div className="mx-auto flex max-w-[480px] items-center gap-4">
         <p className="flex-1 text-[14px] leading-snug text-white/80">
-          No tracking, no ads. We only store what the site needs to work.{" "}
+          No ads. Aggregate page views only, and we only store what the site needs to work.{" "}
           <Link href="/cookies" className="text-petal underline underline-offset-2">
             Cookie policy
           </Link>

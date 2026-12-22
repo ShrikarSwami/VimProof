@@ -10,7 +10,7 @@ export default function Privacy() {
     <LegalPage title="Privacy policy">
       <p>
         This site is run by {BUSINESS.legalName} (&ldquo;we&rdquo;). It has two parts: the roadmap quiz, open to anyone, and VimProof, a
-        recording tool for our sales team. We don&rsquo;t sell your data and we don&rsquo;t run ads or trackers.
+        recording tool for our sales team. We don&rsquo;t sell your data and we don&rsquo;t run ads. We use Vercel Web Analytics for aggregate page-view counts.
       </p>
 
       <h2>What we collect</h2>
@@ -27,8 +27,9 @@ export default function Privacy() {
         text, and that sound isn&rsquo;t kept.
       </p>
       <p>
-        We don&rsquo;t save your IP address, exact location or a device fingerprint with your answers. Our host keeps short-lived
-        server logs for security.
+        We don&rsquo;t save your IP address, exact location or a device fingerprint with your answers. Vercel Web Analytics is
+        cookieless and reports aggregate page views with approximate country, device, browser and referring site. Our host also
+        keeps short-lived server logs for security.
       </p>
 
       <h2>How we use it</h2>
@@ -39,7 +40,7 @@ export default function Privacy() {
 
       <h2>Who else handles it</h2>
       <p>
-        Only service providers working for us: <b>Vercel</b> (hosting), <b>Supabase</b> (database and video storage), and, when transcription is on,{" "}
+        Only service providers working for us: <b>Vercel</b> (hosting and aggregate analytics), <b>Supabase</b> (database and video storage), and, when transcription is on,{" "}
         <b>OpenAI</b>. OpenAI receives the audio of a clip to turn it into text; under their API terms it isn&rsquo;t used to train
         their models. Speech can also be turned into text on your own device, and then nothing leaves it. We share data if the law
         requires it.

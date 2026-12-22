@@ -16,6 +16,7 @@
   "dependencies": {
     "@lichess-org/vosk-browser": "^0.0.3",
     "@supabase/supabase-js": "^2.120.0",
+    "@vercel/analytics": "^2.0.1",
     "mediabunny": "^1.66.7",
     "next": "16.5.1",
     "react": "19.3.1",
